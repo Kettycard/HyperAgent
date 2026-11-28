@@ -8,11 +8,20 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
+    <uses-permission android:name="hk.uwu.reareye.permission.ACCESS_REAR_WIDGET_API" />
+
+    <queries>
+        <package android:name="hk.uwu.reareye" />
+        <package android:name="com.xiaomi.subscreencenter" />
+    </queries>
 
     <application
-        android:icon="@drawable/ic_launcher"
+        android:icon="@mipmap/ic_launcher_crab"
+        android:roundIcon="@mipmap/ic_launcher_crab"
         android:label="@string/app_name"
         android:allowBackup="false"
         android:usesCleartextTraffic="true"
@@ -21,13 +30,51 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:enabled="true"
             android:theme="@style/Theme.Rear.Settings"
+            android:label="@string/app_name" />
+
+        <activity-alias
+            android:name=".LauncherCrab"
+            android:targetActivity=".MainActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_crab"
+            android:roundIcon="@mipmap/ic_launcher_crab"
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherTerminal"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_terminal"
+            android:roundIcon="@mipmap/ic_launcher_terminal"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherAurora"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_aurora"
+            android:roundIcon="@mipmap/ic_launcher_aurora"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- exported so the shell (via Shizuku) can launch it onto the rear display: the
              am start call runs as uid 2000, which cannot start a non-exported activity.
@@ -50,6 +97,9 @@
                 <action android:name="com.dsh.rearscreen.ENABLE" />
                 <action android:name="com.dsh.rearscreen.PROBE" />
                 <action android:name="com.dsh.rearscreen.PREVIEW" />
+                <action android:name="com.dsh.rearscreen.REAREYE_TEST" />
+                <action android:name="com.dsh.rearscreen.REAREYE_CLEAR" />
+                <action android:name="com.dsh.rearscreen.REAREYE_STATUS" />
             </intent-filter>
         </receiver>
 
@@ -67,6 +117,19 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".QuotaRestoreReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".StatusService$ActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.dsh.rearscreen.CYCLE_METRIC" />
+                <action android:name="com.dsh.rearscreen.REFRESH" />
             </intent-filter>
         </receiver>
 

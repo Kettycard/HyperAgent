@@ -1,5 +1,8 @@
 /.toolchain/
 /build/
+/app/build/
+/.gradle/
+/local.properties
 /tests/out/
 __pycache__/
 *.pyc

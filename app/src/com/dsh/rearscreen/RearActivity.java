@@ -6,6 +6,8 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -21,7 +23,11 @@ import android.view.WindowManager;
 
 import com.dsh.rearscreen.data.AgentState;
 import com.dsh.rearscreen.data.StateStore;
+import com.dsh.rearscreen.ui.PixelCrabRenderer;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -88,55 +94,35 @@ public class RearActivity extends Activity {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     // ── the grid, in the rear screen's own pixels (976 x 596) ──────────────────────────────
-    // Everything below is expressed once, here, and scaled by h/596 at draw time. A state
-    // change never moves a baseline; it only changes how much type is lit.
     private static final float DESIGN_H = 596f;
-    /** Clear of the camera island (its cutout is 296 px wide). */
-    private static final float CONTENT_LEFT = 356f;
-    private static final float CONTENT_RIGHT = 932f;
-    /** Sits on the island's seam, so the lit bar belongs to the hardware, not to a box. */
-    private static final float SPINE_X = 330f;
-    private static final float SPINE_W = 8f;
-    private static final float WORD_BASELINE = 240f;
-    private static final float DATA_BASELINE = 322f;
-    private static final float DETAIL_BASELINE = 380f;
-    /** The reading's age closes the column, where the eye already is — not floating alone. */
-    private static final float META_BASELINE = 430f;
-    private static final float WORD_SIZE = 124f;
-    private static final float NUM_SIZE = 52f;
-    /** Read at arm's length from an angle: the unit has to survive, not just the number. */
-    private static final float UNIT_SIZE = 28f;
-    private static final float DETAIL_SIZE = 25f;
-    private static final float LABEL_SIZE = 18f;
-    private static final float META_SIZE = 19f;
-    private static final float ACTION_SIZE = 22f;
+    /** Clear of the camera island (cutout is 296 px wide). */
+    private static final float CONTENT_LEFT = 314f;
+    private static final float CONTENT_RIGHT = 954f;
 
-    // Colours are the state accent plus three steps of neutral; nothing is tinted to add
-    // information the type already carries.
-    private static final int COLOR_TEXT = 0xFFF3F3F6;
-    private static final int COLOR_DIM = 0xFF9A9AA2;
-    private static final int COLOR_FAINT = 0xFF6E6E78;
+    private static final int COLOR_TEXT = 0xFFF4F6FB;
+    private static final int COLOR_DIM = 0xFFB0B8C8;
+    private static final int COLOR_FAINT = 0xFF70788A;
+    private static final int COLOR_GREEN = 0xFF34D399;
+    private static final int COLOR_BLUE = 0xFF3482FF;
+    private static final int COLOR_CYAN = 0xFF38BDF8;
+    private static final int COLOR_WARN = 0xFFFBBF24;
     private static final int COLOR_ERROR = 0xFFF87171;
     private static final int COLOR_ERROR_SOFT = 0xFFFCA5A5;
-    private static final int COLOR_WARN = 0xFFF59E0B;
-    private static final int COLOR_OFFLINE = 0xFFEF4444;
-    /** Idle is the one state whose word steps down from white: nothing is happening. */
-    private static final int COLOR_IDLE_WORD = 0xFF9A9AA2;
 
-    private static final Typeface FACE_WORD = Typeface.create("sans-serif-black", Typeface.NORMAL);
+    private static final Typeface FACE_WORD = Typeface.create("sans-serif-black", Typeface.BOLD);
     private static final Typeface FACE_NUM = Typeface.create("sans-serif", Typeface.BOLD);
-    private static final Typeface FACE_UNIT = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    private static final Typeface FACE_UNIT = Typeface.create("sans-serif-medium", Typeface.BOLD);
     private static final Typeface FACE_TEXT = Typeface.create("sans-serif", Typeface.NORMAL);
 
-    /** One travel cycle of the working beam. */
-    private static final long CYCLE_MS = 2200L;
-    private static final long TICK_MS = 40L;
+    private static final SimpleDateFormat TIME_FMT = new SimpleDateFormat("HH:mm", Locale.US);
+    private static final SimpleDateFormat DATE_FMT = new SimpleDateFormat("MM月dd日 E", Locale.CHINA);
+
+    /** Animation rhythm for the rear-screen pixel crab & fluid energy bars. */
+    private static final long CYCLE_MS = 2400L;
+    private static final long TICK_MS = 33L;
 
     // ── agent marks ───────────────────────────────────────────────────────────────────────
-    /** The column of marks on the right, in a fixed order so their place is learnable. */
-    private static final String[] MARK_ORDER = {"dsh", "claude", "codex"};
-    private static final float MARK_BOX = 80f;
-    private static final float MARK_GAP = 26f;
+    private static final String[] MARK_ORDER = {"antigravity", "codex", "claude", "dsh"};
 
     /** Non-null while a state is pinned for inspection; see {@link #ACTION_PREVIEW}. */
     private static volatile String preview = null;
@@ -169,24 +155,27 @@ public class RearActivity extends Activity {
     private static AgentState previewState(String kind) {
         long now = System.currentTimeMillis();
         String origin = "http://192.0.2.23:8770/status.json";
+        AgentState.PcMetrics pc = new AgentState.PcMetrics(
+                true, "Mio", 24, 48, 15.4, 32.0,
+                true, "RX 9070 GRE", 18, 5.3, 11.9, 42);
         switch (kind) {
             case "idle":
-                return new AgentState(true, "", 0, AgentState.IDLE, null, "", now, now - 12_000L, origin);
+                return new AgentState(true, "", 0, AgentState.IDLE, null, "", now, now - 12_000L, origin, pc);
             case "offline":
                 return new AgentState(false, "Connect timed out (192.0.2.23:8770)", 0, "", null,
                         "", 0L, now, origin);
             case "claude":
                 return new AgentState(true, "", 2, AgentState.DEV, marks("claude"),
-                        "fix-login-retry", now, now - 2_000L, origin);
+                        "fix-login-retry", now, now - 2_000L, origin, pc);
             case "codex":
                 return new AgentState(true, "", 1, AgentState.DEV, marks("codex"),
-                        "fix-login-retry", now, now - 2_000L, origin);
+                        "fix-login-retry", now, now - 2_000L, origin, pc);
             case "mixed":
-                return new AgentState(true, "", 3, AgentState.DEV, marks("dsh", "claude", "codex"),
-                        "fix-login-retry", now, now - 2_000L, origin);
+                return new AgentState(true, "", 4, AgentState.DEV, marks("antigravity", "dsh", "claude", "codex"),
+                        "fix-login-retry", now, now - 2_000L, origin, pc);
             default:
-                return new AgentState(true, "", 2, AgentState.DEV, marks("dsh"),
-                        "fix-login-retry", now, now - 2_000L, origin);
+                return new AgentState(true, "", 2, AgentState.DEV, marks("antigravity", "dsh"),
+                        "fix-login-retry", now, now - 2_000L, origin, pc);
         }
     }
 
@@ -364,8 +353,8 @@ public class RearActivity extends Activity {
         private final GestureDetector gestures;
 
         private AgentState state = AgentState.offline("还没取过");
-        /** 0..1 over {@link #CYCLE_MS}; drives every animation so they share one rhythm. */
-        private float phase;
+        private int pageIndex = 0; // 0 = Pixel Crab Pet Page, 1 = Multi-color Quota Energy Page
+        private float animSec = 0f;
         private boolean ticking;
         private long tickEpoch;
 
@@ -373,7 +362,7 @@ public class RearActivity extends Activity {
             @Override public void run() {
                 if (!ticking) return;
                 long since = android.os.SystemClock.uptimeMillis() - tickEpoch;
-                phase = (since % CYCLE_MS) / (float) CYCLE_MS;
+                animSec = since / 1000f;
                 invalidate();
                 postDelayed(this, TICK_MS);
             }
@@ -389,8 +378,17 @@ public class RearActivity extends Activity {
             setBackgroundColor(Color.TRANSPARENT);
             gestures = new GestureDetector(ctx, new GestureDetector.SimpleOnGestureListener() {
                 @Override public boolean onDown(MotionEvent e) { return true; }
+                @Override public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
+                    if (Math.abs(vx) > Math.abs(vy) && Math.abs(vx) > 200f) {
+                        pageIndex = (pageIndex == 0) ? 1 : 0;
+                        invalidate();
+                        return true;
+                    }
+                    return false;
+                }
                 @Override public boolean onSingleTapUp(MotionEvent e) {
-                    // A tap asks for a fresh reading without waiting for the next tick.
+                    pageIndex = (pageIndex == 0) ? 1 : 0;
+                    invalidate();
                     StatusService.start(getContext());
                     return true;
                 }
@@ -409,8 +407,12 @@ public class RearActivity extends Activity {
 
         private void apply(AgentState s) {
             this.state = s;
-            // Motion only while work is actually happening.
-            final boolean wantTick = s.ok && AgentState.DEV.equals(s.status);
+            updateTickerState();
+            invalidate();
+        }
+
+        private void updateTickerState() {
+            final boolean wantTick = paintable;
             if (wantTick && !ticking) {
                 ticking = true;
                 tickEpoch = android.os.SystemClock.uptimeMillis();
@@ -419,10 +421,13 @@ public class RearActivity extends Activity {
                 ticking = false;
                 removeCallbacks(ticker);
             }
-            invalidate();
         }
 
-        void attach() { StateStore.addListener(this); invalidate(); }
+        void attach() {
+            StateStore.addListener(this);
+            updateTickerState();
+            invalidate();
+        }
         void detach() {
             StateStore.removeListener(this);
             ticking = false;
@@ -430,9 +435,6 @@ public class RearActivity extends Activity {
         }
 
         @Override public void onState(AgentState s) {
-            // StateStore publishes from whichever thread fetched (StatusService polls on its own
-            // loop). Touching a view from there throws CalledFromWrongThreadException on the
-            // calling thread and takes the whole process — panel included — down with it.
             if (Looper.myLooper() == Looper.getMainLooper()) set(s);
             else MAIN.post(() -> set(s));
         }
@@ -447,6 +449,7 @@ public class RearActivity extends Activity {
             if (paintable == value) return;
             paintable = value;
             setBackgroundColor(value ? Color.BLACK : Color.TRANSPARENT);
+            updateTickerState();
             invalidate();
         }
 
@@ -455,294 +458,324 @@ public class RearActivity extends Activity {
             if (!paintable) return;
             final int w = getWidth(), h = getHeight();
             if (w <= 0 || h <= 0) return;
-            c.drawColor(Color.BLACK);
 
             final float k = h / DESIGN_H;
-            final float left = CONTENT_LEFT * k;
-            final float right = Math.min(w - 30f * k, CONTENT_RIGHT * k);
+            final float left = 310f * k;
+            final float right = Math.min(w - 20f * k, 956f * k);
 
-            final boolean off = !state.ok;
-            final boolean working = !off && AgentState.DEV.equals(state.status);
-
-            final boolean idle = !off && AgentState.IDLE.equals(state.status);
-            // Text stops short of the mark column instead of running underneath it.
-            final float textRight = right - (MARK_BOX + 26f) * k;
-
-            // The four bands sit on the same baselines in every state, and the seam spans the
-            // same two points: what changes between states is how much of the skeleton is lit,
-            // never where it is. That is what makes the layout learnable from the corner of an
-            // eye — you know where to look without reading anything.
-            drawSpine(c, k, off, working);
-            drawWord(c, state.word(), left, WORD_BASELINE * k, WORD_SIZE * k,
-                    (textRight - left) * 0.96f,
-                    off ? COLOR_ERROR_SOFT : (idle ? COLOR_IDLE_WORD : COLOR_TEXT));
-            drawReadout(c, k, left, textRight, DATA_BASELINE * k);
-            drawDetail(c, k, left, textRight, DETAIL_BASELINE * k);
-            drawAge(c, k, left, META_BASELINE * k);
-            drawMarks(c, k, right);
-        }
-
-        /**
-         * The panel's only piece of furniture: a lit seam along the camera island's edge.
-         *
-         * It carries the state's colour, and because it sits against the hardware rather than
-         * floating in the middle it gives the whole layout its axis — no frame, no divider, no
-         * centred column needed. It moves while work is in progress and is still otherwise.
-         */
-        private void drawSpine(Canvas c, float k, boolean off, boolean working) {
-            final float x = SPINE_X * k;
-            final float width = SPINE_W * k;
-            final float top = (WORD_BASELINE - WORD_SIZE * 0.80f) * k;
-            final float bottom = (META_BASELINE + 14f) * k;
-            final int color = off ? COLOR_OFFLINE : state.accent();
-
-            final int alpha = off ? 165 : (working ? 70 : 55);
-            seam(c, x, top, bottom, width, color, alpha);
-
-            if (!working) return;
-            // A bright segment travelling up and down: "still running", readable across a desk.
-            final float span = bottom - top;
-            final float beam = span * 0.5f;
-            float t = phase < 0.5f ? phase * 2f : (1f - phase) * 2f;
-            t = (float) (0.5 - 0.5 * Math.cos(t * Math.PI));
-            final float y0 = top - beam + (span + beam) * t;
-
-            final int solid = Color.argb(235, Color.red(color), Color.green(color), Color.blue(color));
-            final int clear = Color.argb(0, Color.red(color), Color.green(color), Color.blue(color));
-            c.save();
-            c.clipRect(x, top, x + width, bottom);
-            p.setShader(new LinearGradient(0f, y0, 0f, y0 + beam,
-                    new int[]{clear, solid, clear}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-            r.set(x, y0, x + width, y0 + beam);
-            c.drawRect(r, p);
-            p.setShader(null);
-            c.restore();
-        }
-
-        /** A soft vertical bar: invisible at both ends, so it never reads as a cut-off frame. */
-        private void seam(Canvas c, float x, float top, float bottom, float width, int color, int alpha) {
-            final int clear = Color.argb(0, Color.red(color), Color.green(color), Color.blue(color));
-            final int solid = Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
-            p.setShader(new LinearGradient(x, top, x, bottom, new int[]{clear, solid, solid, clear},
-                    new float[]{0f, 0.18f, 0.82f, 1f}, Shader.TileMode.CLAMP));
-            r.set(x, top, x + width, bottom);
-            c.drawRoundRect(r, width / 2f, width / 2f, p);
-            p.setShader(null);
-        }
-
-        /**
-         * The right column: a mark for each agent that is running right now, and nothing else.
-         *
-         * An empty slot for an agent that is installed but idle would say "something could run
-         * here", which is not what the panel is for. The stack is centred on the same axis the
-         * full column would occupy, so one mark, two marks and three marks all sit as a block
-         * rather than sliding around.
-         */
-        private void drawMarks(Canvas c, float k, float right) {
-            if (!state.ok) return;
-            final String[] running = new String[MARK_ORDER.length];
-            int count = 0;
-            for (String name : MARK_ORDER) {
-                if (state.agents.contains(name)) running[count++] = name;
-            }
-            if (count == 0) return;
-
-            final float size = MARK_BOX * k;
-            final float gap = MARK_GAP * k;
-            final float total = count * size + (count - 1) * gap;
-            // The centre of the full three-slot column: what the eye already knows as "the marks".
-            final float columnTop = (META_BASELINE + 12f) * k
-                    - (MARK_ORDER.length * size + (MARK_ORDER.length - 1) * gap);
-            final float columnCentre = columnTop + (MARK_ORDER.length * size
-                    + (MARK_ORDER.length - 1) * gap) / 2f;
-            final float top = columnCentre - total / 2f;
-
-            for (int i = 0; i < count; i++) {
-                drawMark(c, running[i], right - size, top + i * (size + gap), size, 255);
-            }
-        }
-
-        /** @param alpha 255 for a running agent, a low value for one that is merely present. */
-        private void drawMark(Canvas c, String name, float x, float y, float s, int alpha) {
-            p.setTypeface(FACE_TEXT);
-            p.setColor(0xffffffff);
-            p.setAlpha(alpha);
-            p.setTextAlign(Paint.Align.CENTER);
-            p.setTextSize(s * 0.72f);
-            String label = "dsh".equals(name) ? "D" : "claude".equals(name) ? "C" : "X";
-            c.drawText(label, x + s / 2, y + (s - p.ascent() - p.descent()) / 2, p);
-            p.setAlpha(255);
-        }
-
-        /** One word, sized to the panel and shrinking only if a longer state word needs it. */
-        private void drawWord(Canvas c, String word, float x, float baseline, float size,
-                              float maxWidth, int color) {
-            p.setTypeface(FACE_WORD);
-            p.setTextSize(size);
-            p.setLetterSpacing(0.02f);
-            p.setTextAlign(Paint.Align.LEFT);
-            float measured = p.measureText(word);
-            if (measured > maxWidth && measured > 0f) {
-                p.setTextSize(size * maxWidth / measured);
-            }
-            p.setColor(color);
-            c.drawText(word, x, baseline, p);
-            p.setLetterSpacing(0f);
-        }
-
-        /**
-         * The counts, as numbers with a unit.
-         *
-         * The panel used to write a sentence — "会话 2 · 等你 1" — which has to be read. A number
-         * with a unit is a value you can spot, and size does the separating.
-         */
-        private void drawReadout(Canvas c, float k, float left, float right, float baseline) {
-            final boolean off = !state.ok;
-
-            if (off) {
-                // The panel says the human thing; the exact cause belongs on the settings screen,
-                // which already prints it. An English socket message here read as a log line on a
-                // surface that has to be understood at a glance.
-                p.setTypeface(FACE_TEXT);
-                p.setTextSize(DETAIL_SIZE * k);
-                p.setTextAlign(Paint.Align.LEFT);
-                p.setColor(COLOR_ERROR);
-                c.drawText(fit(offlineLine(), right - left), left, baseline, p);
-            } else if (state.active <= 0) {
-                p.setTypeface(FACE_TEXT);
-                p.setTextSize(DETAIL_SIZE * k);
-                p.setTextAlign(Paint.Align.LEFT);
-                p.setColor(COLOR_DIM);
-                c.drawText("没有在跑的会话", left, baseline, p);
+            c.drawColor(Color.BLACK);
+            if (pageIndex == 0) {
+                drawPetPage(c, k, h, left, right);
             } else {
-                countPair(c, left, baseline, k, state.active, "会话");
+                drawQuotaEnergyPage(c, k, h, left, right);
             }
         }
 
-        /** One short Chinese line for the disconnected state. */
-        private String offlineLine() {
-            final String e = state.error == null ? "" : state.error;
-            if (e.contains("没配置") || e.contains("未配置")) return "还没有配置状态源";
-            if (e.contains("JSON") || e.contains("json")) return "状态源返回的数据看不懂";
-            return "状态源没有响应";
-        }
+        private void drawPetPage(Canvas c, float k, int h, float left, float right) {
+            final String mood = PixelCrabRenderer.resolveMood(state);
+            final String skin = StateStore.petSkin(getContext());
+            final int accent = PixelCrabRenderer.accentForMood(mood);
+            final int accent2 = PixelCrabRenderer.secondaryForMood(mood);
+            final float visW = right - left;
 
-        /** Host part of the configured source, for when the source is the thing at fault. */
-        private String host() {
-            String s = state.origin == null ? "" : state.origin.trim();
-            if (s.isEmpty()) return "";
-            s = s.replace("http://", "").replace("https://", "").replace("file:", "");
-            final int slash = s.indexOf('/');
-            if (slash > 0) s = s.substring(0, slash);
-            return s.length() > 40 ? s.substring(0, 39) + "…" : s;
-        }
+            // Radial ambient glow behind the pixel crab
+            float gx = left + visW * 0.34f;
+            float gy = h * 0.50f;
+            float gr = 320f * k;
+            float pulse = 0.78f + 0.22f * (float) Math.sin(animSec * 2.5);
+            int c0 = Color.argb(Math.round(72 * pulse), Color.red(accent), Color.green(accent), Color.blue(accent));
+            int c1 = Color.argb(34, Color.red(accent2), Color.green(accent2), Color.blue(accent2));
+            p.setShader(new RadialGradient(gx, gy, gr, new int[]{c0, c1, 0x00000000},
+                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+            c.drawCircle(gx, gy, gr, p);
+            p.setShader(null);
 
-        /**
-         * One "2 会话" pair: the number to spot, the unit to know what it counts.
-         *
-         * Tabular figures keep the unit from shifting when the count goes 1 -> 2, so the word
-         * beside it stays put between readings.
-         */
-        private void countPair(Canvas c, float x, float baseline, float k, int n, String unit) {
-            p.setFontFeatureSettings("tnum");
-            p.setTypeface(FACE_NUM);
-            p.setTextSize(NUM_SIZE * k);
-            p.setTextAlign(Paint.Align.LEFT);
-            p.setColor(COLOR_TEXT);
-            final String num = String.valueOf(n);
-            c.drawText(num, x, baseline, p);
-            x += p.measureText(num) + 12f * k;
+            // Neon vertical seam along the camera island edge
+            p.setShader(new LinearGradient(0f, 40f * k, 0f, h - 40f * k,
+                    new int[]{0x00000000, accent, accent2, 0x00000000},
+                    new float[]{0f, 0.35f, 0.65f, 1f}, Shader.TileMode.CLAMP));
+            c.drawRect(298f * k, 40f * k, 303f * k, h - 40f * k, p);
+            p.setShader(null);
+
+            // Particle effects per mood
+            drawMoodParticles(c, k, h, left, visW, mood, accent, accent2);
+
+            // Approval pulsing ring
+            if (PixelCrabRenderer.MOOD_APPROVAL.equals(mood)) {
+                float ringR = (110f + ((animSec * 90f) % 110f)) * k;
+                float ringAlpha = 1f - ((animSec * 90f) % 110f) / 110f;
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(4f * k);
+                p.setColor(Color.argb(Math.round(255 * ringAlpha), 251, 191, 36));
+                c.drawCircle(left + 195f * k, 298f * k, ringR, p);
+                p.setStyle(Paint.Style.FILL);
+            }
+
+            // Large animated pixel crab
+            PixelCrabRenderer.drawCrab(c, left + 195f * k, 315f * k, 22f * k, mood, skin, animSec, false);
+
+            // Minimal right-hand typography: 1 pill + 1 big word + 1 short subline
+            final float textX = left + 385f * k;
+            final String tag = moodTag(mood);
+            final String bigWord = moodBigWord(mood);
+            final String subLine = moodSubLine(mood);
+
+            r.set(textX, 185f * k, Math.min(right, textX + 225f * k), 233f * k);
+            p.setColor(Color.argb(52, Color.red(accent), Color.green(accent), Color.blue(accent)));
+            c.drawRoundRect(r, 24f * k, 24f * k, p);
+            p.setColor(accent);
+            c.drawCircle(textX + 26f * k, 209f * k, 7f * k, p);
+
             p.setTypeface(FACE_UNIT);
-            p.setTextSize(UNIT_SIZE * k);
-            p.setColor(COLOR_DIM);
-            c.drawText(unit, x, baseline, p);
-            p.setFontFeatureSettings(null);
-        }
-
-        /**
-         * How old the reading is, as the last line of the column.
-         *
-         * It used to sit alone in the far corner, which read as a stray label; ending the same
-         * column the text runs down makes it the reading's footnote instead. Offline, this line
-         * is where the panel says that a tap retries — the only action it has.
-         */
-        private void drawAge(Canvas c, float k, float left, float baseline) {
-            final boolean off = !state.ok;
-            final long ageSec = state.fetchedMs <= 0 ? Long.MAX_VALUE
-                    : (System.currentTimeMillis() - state.fetchedMs) / 1000L;
-            final boolean stale = ageSec > Math.max(30, StateStore.intervalSec(getContext()) * 3L);
-
-            p.setTypeface(FACE_TEXT);
+            p.setTextSize(24f * k);
             p.setTextAlign(Paint.Align.LEFT);
+            p.setColor(0xFFF8FAFC);
+            c.drawText(fit(tag, Math.max(80f * k, right - textX - 54f * k)), textX + 46f * k, 218f * k, p);
 
-            if (off) {
-                // The panel's only action, so it gets action-size type rather than caption size.
-                p.setTextSize(ACTION_SIZE * k);
-                p.setColor(COLOR_ERROR_SOFT);
-                c.drawText("点按重试", left, baseline, p);
-                return;
+            p.setTypeface(FACE_WORD);
+            p.setTextSize(72f * k);
+            p.setColor(Color.WHITE);
+            float maxWordW = Math.max(100f * k, right - textX);
+            if (p.measureText(bigWord) > maxWordW) {
+                p.setTextSize(72f * k * maxWordW / p.measureText(bigWord));
             }
-            p.setTextSize(META_SIZE * k);
+            c.drawText(bigWord, textX, 322f * k, p);
 
-            final String when = ageText(ageSec, stale);
-            p.setColor(stale ? COLOR_WARN : COLOR_FAINT);
-            c.drawText(when, left + 15f * k, baseline, p);
-            p.setColor(stale ? COLOR_WARN : state.accent());
-            c.drawCircle(left + 3.5f * k, baseline - 6.5f * k, 3.4f * k, p);
-        }
-
-        /** Age in words that get coarser as they grow: "128 秒前" is harder to place than "2 分钟前". */
-        private String ageText(long ageSec, boolean stale) {
-            final String tail = stale ? "未更新" : "前";
-            if (ageSec < 5) return "刚刚";
-            if (ageSec < 60) return ageSec + " 秒" + tail;
-            final long min = ageSec / 60L;
-            if (min < 60) return min + " 分钟" + tail;
-            return (min / 60L) + " 小时" + tail;
-        }
-
-        /**
-         * The task name, labelled so it is not mistaken for more status chrome.
-         *
-         * Nothing is invented here: with no task name the line stays empty, because the word and
-         * the counts have already said everything that is true.
-         */
-        private boolean hasDetail() {
-            return state.ok && state.detail != null && !state.detail.trim().isEmpty();
-        }
-
-        private void drawDetail(Canvas c, float k, float left, float right, float baseline) {
-            if (!state.ok) {
-                // Which host it cannot reach is the one useful fact left when the source is
-                // down; it goes here, quiet, under the plain-language line.
-                final String where = host();
-                if (where.isEmpty()) return;
-                p.setTypeface(FACE_TEXT);
-                p.setTextSize(META_SIZE * k);
-                p.setTextAlign(Paint.Align.LEFT);
-                p.setColor(COLOR_FAINT);
-                c.drawText(fit(where, right - left), left, baseline, p);
-                return;
-            }
-            if (!hasDetail()) return;
-            final String detail = state.detail.trim();
-
-            float x = left;
             p.setTypeface(FACE_UNIT);
-            p.setTextSize(LABEL_SIZE * k);
-            p.setTextAlign(Paint.Align.LEFT);
-            p.setColor(COLOR_FAINT);
-            c.drawText("任务", x, baseline - 2f * k, p);
-            x += p.measureText("任务") + 14f * k;
+            p.setTextSize(28f * k);
+            p.setColor(accent);
+            c.drawText(fit(subLine, maxWordW), textX, 386f * k, p);
 
-            p.setTypeface(FACE_TEXT);
-            p.setTextSize(DETAIL_SIZE * k);
-            p.setColor(COLOR_DIM);
-            c.drawText(fit(detail, right - x), x, baseline, p);
+            drawPageDots(c, k, h, left, visW, 0);
         }
 
-        /** Shortens text until it fits, with an ellipsis; uses the paint's current size. */
+        private void drawMoodParticles(Canvas c, float k, int h, float left, float visW,
+                                       String mood, int accent, int accent2) {
+            final int[] palette = {0xFF34D399, 0xFF38BDF8, 0xFFFBBF24, 0xFFFB7185, 0xFFA78BFA};
+            for (int i = 0; i < 20; i++) {
+                float seed = i * 1.37f;
+                float sp = 0.4f + (i % 5) * 0.18f;
+                float ph = (animSec * sp + seed) % 1.0f;
+                if (PixelCrabRenderer.MOOD_WORKING.equals(mood)) {
+                    float px = left + (110f + (float) Math.sin(seed * 7f + ph * 4f) * 110f) * k;
+                    float py = (360f - ph * 220f) * k;
+                    int col = palette[i % palette.length];
+                    p.setColor(Color.argb(Math.round((1f - ph) * 230f), Color.red(col), Color.green(col), Color.blue(col)));
+                    c.drawRect(px, py, px + 8f * k, py + 8f * k, p);
+                } else if (PixelCrabRenderer.MOOD_COMPLETED.equals(mood)
+                        || PixelCrabRenderer.MOOD_QUOTA_RESTORED.equals(mood)) {
+                    float px = left + 30f * k + ((i * 73) % 100) / 100f * (visW - 60f * k)
+                            + (float) Math.sin(animSec * 3f + seed) * 18f * k;
+                    float py = (((i * 41) % 100) / 100f + animSec * sp * 0.6f) % 1.0f * h;
+                    p.setColor(palette[i % palette.length]);
+                    c.save();
+                    c.translate(px, py);
+                    c.rotate((animSec * 180f + i * 25f) % 360f);
+                    c.drawRect(-6f * k, -3f * k, 6f * k, 3f * k, p);
+                    c.restore();
+                } else if (PixelCrabRenderer.MOOD_IDLE.equals(mood) && i < 4) {
+                    float zx = left + (240f + ph * 70f) * k;
+                    float zy = (210f - ph * 110f) * k;
+                    p.setColor(Color.argb(Math.round((1f - ph) * 230f), 147, 197, 253));
+                    p.setTypeface(FACE_UNIT);
+                    p.setTextSize((22f + ph * 14f) * k);
+                    p.setTextAlign(Paint.Align.LEFT);
+                    c.drawText("Z", zx, zy, p);
+                } else if (PixelCrabRenderer.MOOD_STOPPED.equals(mood) && i < 10) {
+                    float sx = left + (190f + (float) Math.cos(seed * 5f) * (40f + ph * 90f)) * k;
+                    float sy = (240f + (float) Math.sin(seed * 5f) * (30f + ph * 80f)) * k;
+                    p.setColor(Color.argb(Math.round((1f - ph) * 230f), 248, 113, 113));
+                    c.drawCircle(sx, sy, 5f * k, p);
+                }
+            }
+        }
+
+        private void drawQuotaEnergyPage(Canvas c, float k, int h, float left, float right) {
+            final float visW = right - left;
+            final String mood = PixelCrabRenderer.resolveMood(state);
+            final String skin = StateStore.petSkin(getContext());
+            final AgentState.QuotaInfo q = state.quota;
+
+            // Header bar with mini pixel crab + reset pill
+            PixelCrabRenderer.drawCrab(c, left + 36f * k, 56f * k, 4.8f * k, mood, skin, animSec, true);
+            p.setTypeface(FACE_UNIT);
+            p.setTextSize(30f * k);
+            p.setTextAlign(Paint.Align.LEFT);
+            p.setColor(Color.WHITE);
+            c.drawText("AI 能量仓", left + 84f * k, 66f * k, p);
+
+            String cxReset = AgentState.QuotaInfo.formatResetClock(q.codexResetsAtSec);
+            String pillLabel = !state.ok ? "离线" : (cxReset.isEmpty() ? "5H 窗口" : (cxReset + " 恢复"));
+            boolean charging = !state.ok || q.codexLimited || q.codexRemainingPct == 0;
+            r.set(right - 180f * k, 32f * k, right, 76f * k);
+            p.setColor(charging ? 0x38FB7185 : 0x2E38BDF8);
+            c.drawRoundRect(r, 22f * k, 22f * k, p);
+            p.setTextSize(22f * k);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setColor(charging ? 0xFFFDA4AF : 0xFF7DD3FC);
+            c.drawText(pillLabel, right - 90f * k, 62f * k, p);
+
+            // Top Card: Codex Fluid Energy Bar
+            float cTop = 104f * k, cBot = 314f * k;
+            r.set(left, cTop, right, cBot);
+            p.setShader(new LinearGradient(left, cTop, right, cBot, 0xFF141B29, 0xFF0E131E, Shader.TileMode.CLAMP));
+            c.drawRoundRect(r, 30f * k, 30f * k, p);
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2f * k);
+            p.setColor(0x20FFFFFF);
+            c.drawRoundRect(r, 30f * k, 30f * k, p);
+            p.setStyle(Paint.Style.FILL);
+
+            p.setTextAlign(Paint.Align.LEFT);
+            p.setTypeface(FACE_UNIT);
+            p.setTextSize(24f * k);
+            p.setColor(0xFF94A3B8);
+            c.drawText("CODEX · 5H", left + 28f * k, cTop + 48f * k, p);
+            p.setTypeface(FACE_TEXT);
+            p.setTextSize(22f * k);
+            p.setColor(0xFF64748B);
+            c.drawText("周用 " + q.codexWeeklyUsedPct + "%", left + 28f * k, cTop + 84f * k, p);
+
+            int rem = (!state.ok || !q.hasCodex) ? 0 : (q.codexLimited ? 0 : q.codexRemainingPct);
+            p.setTextAlign(Paint.Align.RIGHT);
+            p.setTypeface(FACE_WORD);
+            p.setTextSize(54f * k);
+            p.setColor(!state.ok ? COLOR_ERROR : (rem == 0 ? 0xFFFB7185 : (rem <= 20 ? COLOR_WARN : Color.WHITE)));
+            c.drawText(!state.ok ? "离线" : (rem == 0 ? "充电中" : (rem + "%")), right - 28f * k, cTop + 82f * k, p);
+
+            // Fluid progress track
+            float barX = left + 28f * k, barY = cTop + 116f * k, barW = visW - 56f * k, barH = 56f * k;
+            r.set(barX, barY, barX + barW, barY + barH);
+            p.setColor(0x16FFFFFF);
+            c.drawRoundRect(r, 28f * k, 28f * k, p);
+
+            if (rem > 0) {
+                float fillW = Math.max(barH, barW * rem / 100f);
+                int g0 = rem <= 20 ? 0xFFFB7185 : 0xFF10B981;
+                int g1 = rem <= 20 ? 0xFFF59E0B : 0xFF38BDF8;
+                r.set(barX, barY, barX + fillW, barY + barH);
+                p.setShader(new LinearGradient(barX, barY, barX + barW, barY, g0, g1, Shader.TileMode.CLAMP));
+                c.drawRoundRect(r, 28f * k, 28f * k, p);
+                p.setShader(null);
+
+                // Animated shimmer
+                c.save();
+                Path clip = new Path();
+                clip.addRoundRect(r, 28f * k, 28f * k, Path.Direction.CW);
+                c.clipPath(clip);
+                float sx = barX + ((animSec * 160f * k) % (fillW + 80f * k)) - 40f * k;
+                p.setShader(new LinearGradient(sx, 0f, sx + 60f * k, 0f,
+                        new int[]{0x00FFFFFF, 0x52FFFFFF, 0x00FFFFFF},
+                        new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                c.drawRect(sx, barY, sx + 60f * k, barY + barH, p);
+                p.setShader(null);
+                c.restore();
+            } else {
+                float cw = Math.max(48f * k, (animSec * 220f * k) % barW);
+                r.set(barX, barY, barX + cw, barY + barH);
+                p.setShader(new LinearGradient(barX, 0f, barX + barW, 0f, 0x2EFB7185, 0x62F59E0B, Shader.TileMode.CLAMP));
+                c.drawRoundRect(r, 28f * k, 28f * k, p);
+                p.setShader(null);
+            }
+
+            // Bottom Card: Antigravity Aurora Ring
+            float aTop = 334f * k, aBot = 532f * k;
+            r.set(left, aTop, right, aBot);
+            p.setShader(new LinearGradient(left, aTop, right, aBot,
+                    q.agLimited ? 0xFF27141D : 0xFF15192B, 0xFF0E111B, Shader.TileMode.CLAMP));
+            c.drawRoundRect(r, 30f * k, 30f * k, p);
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2f * k);
+            p.setColor(q.agLimited ? 0x58FB7185 : 0x588B5CF6);
+            c.drawRoundRect(r, 30f * k, 30f * k, p);
+            p.setStyle(Paint.Style.FILL);
+
+            float ringCx = left + 92f * k, ringCy = (aTop + aBot) / 2f, ringR = 54f * k;
+            r.set(ringCx - ringR, ringCy - ringR, ringCx + ringR, ringCy + ringR);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(14f * k);
+            p.setColor(0x1AFFFFFF);
+            c.drawCircle(ringCx, ringCy, ringR, p);
+
+            p.setShader(new LinearGradient(ringCx - ringR, ringCy - ringR, ringCx + ringR, ringCy + ringR,
+                    q.agLimited ? 0xFFF43F5E : 0xFF38BDF8, q.agLimited ? 0xFFFB923C : 0xFFA855F7, Shader.TileMode.CLAMP));
+            float sweep = q.agLimited ? 82f : (260f + 26f * (float) Math.sin(animSec * 2.0));
+            c.drawArc(r, -90f, sweep, false, p);
+            p.setShader(null);
+            p.setStyle(Paint.Style.FILL);
+
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTypeface(FACE_UNIT);
+            p.setTextSize(26f * k);
+            p.setColor(Color.WHITE);
+            c.drawText(q.agLimited ? "受限" : "AG", ringCx, ringCy + 9f * k, p);
+
+            p.setTextAlign(Paint.Align.LEFT);
+            p.setTypeface(FACE_UNIT);
+            p.setTextSize(24f * k);
+            p.setColor(0xFFA78BFA);
+            c.drawText("ANTIGRAVITY", left + 176f * k, aTop + 68f * k, p);
+
+            String agBig = !state.ok ? "离线"
+                    : (q.agLimited ? "已受限" : (q.agStatusText.isEmpty() ? "正常可用" : q.agStatusText));
+            p.setTypeface(FACE_WORD);
+            p.setTextSize(42f * k);
+            p.setColor(q.agLimited || !state.ok ? 0xFFFDA4AF : Color.WHITE);
+            c.drawText(fit(agBig, Math.max(100f * k, right - (left + 176f * k) - 16f * k)),
+                    left + 176f * k, aTop + 132f * k, p);
+
+            drawPageDots(c, k, h, left, visW, 1);
+        }
+
+        private void drawPageDots(Canvas c, float k, int h, float left, float visW, int activeIdx) {
+            float mid = left + visW / 2f;
+            float y = h - 26f * k;
+            p.setColor(activeIdx == 0 ? Color.WHITE : 0x48FFFFFF);
+            c.drawCircle(mid - 14f * k, y, activeIdx == 0 ? 6f * k : 5f * k, p);
+            p.setColor(activeIdx == 1 ? Color.WHITE : 0x48FFFFFF);
+            c.drawCircle(mid + 14f * k, y, activeIdx == 1 ? 6f * k : 5f * k, p);
+        }
+
+        private String moodTag(String mood) {
+            if (PixelCrabRenderer.MOOD_APPROVAL.equals(mood)) return "需确认";
+            if (PixelCrabRenderer.MOOD_STOPPED.equals(mood)) return state.ok ? "异常停止" : "离线";
+            if (PixelCrabRenderer.MOOD_QUOTA_LOW.equals(mood)) return "等待恢复";
+            if (PixelCrabRenderer.MOOD_QUOTA_RESTORED.equals(mood)) return "可继续";
+            if (PixelCrabRenderer.MOOD_COMPLETED.equals(mood)) return "已完成";
+            if (PixelCrabRenderer.MOOD_WORKING.equals(mood)) {
+                String ag = state.agentsSummary();
+                return ag.isEmpty() ? "开发中" : ag;
+            }
+            return "待命";
+        }
+
+        private String moodBigWord(String mood) {
+            if (PixelCrabRenderer.MOOD_APPROVAL.equals(mood)) return "等你批";
+            if (PixelCrabRenderer.MOOD_STOPPED.equals(mood)) return state.ok ? "断了！" : "未连接";
+            if (PixelCrabRenderer.MOOD_QUOTA_LOW.equals(mood)) return "充电中";
+            if (PixelCrabRenderer.MOOD_QUOTA_RESTORED.equals(mood)) return "满血了";
+            if (PixelCrabRenderer.MOOD_COMPLETED.equals(mood)) return "搞定啦";
+            if (PixelCrabRenderer.MOOD_WORKING.equals(mood)) return "开发中";
+            return "打盹中";
+        }
+
+        private String moodSubLine(String mood) {
+            if (!state.ok) return "轻点重试";
+            if (PixelCrabRenderer.MOOD_APPROVAL.equals(mood)) return "请回电脑确认";
+            if (PixelCrabRenderer.MOOD_STOPPED.equals(mood)) return "请排查报错";
+            if (PixelCrabRenderer.MOOD_QUOTA_LOW.equals(mood)) {
+                String rst = AgentState.QuotaInfo.formatResetClock(state.quota.codexResetsAtSec);
+                return rst.isEmpty() ? "额度已满" : (rst + " 恢复");
+            }
+            if (state.quota.hasCodex) return "Codex 剩 " + state.quota.codexRemainingPct + "%";
+            return state.quota.agStatusText.isEmpty() ? "随时待命" : state.quota.agStatusText;
+        }
+
         private String fit(String text, float maxWidth) {
+            if (text == null) return "";
             if (maxWidth <= 0f) return "";
             if (p.measureText(text) <= maxWidth) return text;
             int n = text.length();

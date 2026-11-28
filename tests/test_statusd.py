@@ -271,8 +271,369 @@ def scan_tests(base):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def antigravity_and_pc_test(base):
+    """Antigravity transcripts and PC hardware metrics must be reported accurately."""
+    import os
+    import shutil
+    import tempfile
+    import time
+
+    saved_ag = statusd.ANTIGRAVITY_BRAIN_ROOT
+    saved_manual = dict(statusd._manual)
+    tmp = Path(tempfile.mkdtemp())
+    ag_root = tmp / ".gemini" / "antigravity" / "brain"
+    conv = ag_root / "11111111-2222-3333-4444-555555555555" / ".system_generated" / "logs"
+    conv.mkdir(parents=True)
+    transcript = conv / "transcript.jsonl"
+    try:
+        statusd.ANTIGRAVITY_BRAIN_ROOT = ag_root
+        statusd._manual.clear()
+
+        transcript.write_text(
+            '{"type":"PLANNER_RESPONSE","status":"DONE","tool_calls":[{"name":"run_command"}]}\n',
+            encoding="utf-8",
+        )
+        now = time.time()
+        os.utime(transcript, (now, now))
+        _code, body = get(base + "/status.json")
+        check("antigravity tool_calls -> developing",
+              body["status"] == "developing" and "antigravity" in body["agents"], body)
+        pc = body.get("pc") or {}
+        check("pc metrics present in status.json",
+              isinstance(pc.get("cpu_percent"), int) and isinstance(pc.get("mem_percent"), int)
+              and "gpu_available" in pc, pc)
+
+        with transcript.open("a", encoding="utf-8") as f:
+            f.write('{"type":"PLANNER_RESPONSE","status":"DONE","content":"all done"}\n')
+        os.utime(transcript, (time.time(), time.time()))
+        _code, body = get(base + "/status.json")
+        check("antigravity finished turn -> idle", body["status"] == "idle", body)
+    finally:
+        statusd.ANTIGRAVITY_BRAIN_ROOT = saved_ag
+        statusd._manual.clear()
+        statusd._manual.update(saved_manual)
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def codex_sqlite_test(base):
+    """Codex 26.1120+ stores live inProgress turns in SQLite rather than JSONL."""
+    import shutil
+    import sqlite3
+    import tempfile
+    import time
+
+    saved_hist = statusd.CODEX_HISTORY_DB
+    saved_state = statusd.CODEX_STATE_DB
+    saved_manual = dict(statusd._manual)
+    tmp = Path(tempfile.mkdtemp())
+    hist_db = tmp / "thread_history_1.sqlite"
+    state_db = tmp / "state_5.sqlite"
+    now = int(time.time())
+    try:
+        con_h = sqlite3.connect(str(hist_db))
+        con_h.execute(
+            "CREATE TABLE thread_turns (thread_id TEXT, turn_id TEXT, status TEXT, started_at INTEGER, completed_at INTEGER)"
+        )
+        con_h.execute(
+            "INSERT INTO thread_turns VALUES ('t-codex-1', 'turn-1', 'inProgress', ?, NULL)",
+            (now - 10,),
+        )
+        con_h.commit()
+        con_h.close()
+
+        con_s = sqlite3.connect(str(state_db))
+        con_s.execute(
+            "CREATE TABLE threads (id TEXT PRIMARY KEY, updated_at INTEGER, cwd TEXT, title TEXT)"
+        )
+        con_s.execute(
+            "INSERT INTO threads VALUES ('t-codex-1', ?, ?, '开发任务')",
+            (now - 2, r"\\?\C:\Users\dev\workspace\demo-project"),
+        )
+        con_s.commit()
+        con_s.close()
+
+        statusd.CODEX_HISTORY_DB = hist_db
+        statusd.CODEX_STATE_DB = state_db
+        statusd._manual.clear()
+
+        _code, body = get(base + "/status.json")
+        check(
+            "codex sqlite inProgress -> developing",
+            body["status"] == "developing"
+            and "codex" in body["agents"]
+            and body["detail"] == "demo-project",
+            body,
+        )
+
+        con_h = sqlite3.connect(str(hist_db))
+        con_h.execute("UPDATE thread_turns SET status='completed', completed_at=? WHERE thread_id='t-codex-1'", (now,))
+        con_h.commit()
+        con_h.close()
+
+        _code, body = get(base + "/status.json")
+        check("codex sqlite completed -> idle", body["status"] == "idle" and body["agents"] == [], body)
+    finally:
+        statusd.CODEX_HISTORY_DB = saved_hist
+        statusd.CODEX_STATE_DB = saved_state
+        statusd._manual.clear()
+        statusd._manual.update(saved_manual)
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def quota_and_alert_test(base):
+    """Codex rate_limits/usageLimitExceeded and Antigravity 429/ask_question must be parsed."""
+    import os
+    import shutil
+    import sqlite3
+    import tempfile
+    import time
+    from datetime import datetime, timezone
+
+    saved_roots = statusd.SESSION_ROOTS
+    saved_ag = statusd.ANTIGRAVITY_BRAIN_ROOT
+    saved_hist = statusd.CODEX_HISTORY_DB
+    saved_state = statusd.CODEX_STATE_DB
+    saved_manual = dict(statusd._manual)
+    tmp = Path(tempfile.mkdtemp())
+    now = time.time()
+    try:
+        codex_sess = tmp / ".codex" / "sessions" / "2026" / "11" / "28"
+        codex_sess.mkdir(parents=True)
+        rollout = codex_sess / "rollout-1.jsonl"
+        reset_at = int(now) + 3600
+        rollout.write_text(
+            json.dumps({
+                "type": "event_msg",
+                "timestamp": datetime.fromtimestamp(now - 120, tz=timezone.utc).isoformat(),
+                "payload": {
+                    "type": "token_count",
+                    "rate_limits": {
+                        "primary": {"used_percent": 81.0, "window_minutes": 300, "resets_at": reset_at},
+                        "secondary": {"used_percent": 13.0, "window_minutes": 10080, "resets_at": reset_at + 86400},
+                        "plan_type": "plus",
+                    },
+                },
+            }) + "\n",
+            encoding="utf-8",
+        )
+        ag_root = tmp / ".gemini" / "antigravity" / "brain"
+        conv = ag_root / "conv-1" / ".system_generated" / "logs"
+        conv.mkdir(parents=True)
+        tr = conv / "transcript.jsonl"
+        tr.write_text(
+            json.dumps({
+                "type": "PLANNER_RESPONSE",
+                "status": "DONE",
+                "created_at": datetime.fromtimestamp(now - 30, tz=timezone.utc).isoformat(),
+                "input_tokens": 100,
+                "output_tokens": 50,
+                "tool_calls": [{
+                    "name": "ask_question",
+                    "args": {"questions": json.dumps([{"question": "请选择背屏 UI 风格？"}])},
+                }],
+            }) + "\n",
+            encoding="utf-8",
+        )
+        os.utime(tr, (now, now))
+
+        statusd.SESSION_ROOTS = [tmp / ".codex" / "sessions"]
+        statusd.ANTIGRAVITY_BRAIN_ROOT = ag_root
+        statusd._manual.clear()
+
+        _code, body = get(base + "/status.json")
+        cx = (body.get("quota") or {}).get("codex") or {}
+        check("codex quota parsed", cx.get("available") is True and cx.get("used_percent") == 81 and cx.get("remaining_percent") == 19 and cx.get("plan") == "plus", body)
+        al = body.get("alert") or {}
+        check("antigravity ask_question alert", al.get("type") == "question" and al.get("agent") == "antigravity" and "UI" in (al.get("message") or ""), body)
+
+        # Case 1: Newer event in stale-mtime file via state_5.sqlite + trailing limit_id="premium" null payload
+        rollout2 = codex_sess / "rollout-2.jsonl"
+        rollout2.write_text(
+            json.dumps({
+                "type": "event_msg",
+                "timestamp": datetime.fromtimestamp(now - 40, tz=timezone.utc).isoformat(),
+                "payload": {
+                    "type": "token_count",
+                    "rate_limits": {
+                        "limit_id": "codex",
+                        "primary": {"used_percent": 99.0, "window_minutes": 300, "resets_at": reset_at},
+                        "secondary": {"used_percent": 16.0, "window_minutes": 10080, "resets_at": reset_at + 86400},
+                        "plan_type": "plus",
+                    },
+                },
+            }) + "\n" + json.dumps({
+                "type": "event_msg",
+                "timestamp": datetime.fromtimestamp(now - 39, tz=timezone.utc).isoformat(),
+                "payload": {
+                    "type": "token_count",
+                    "rate_limits": {
+                        "limit_id": "premium",
+                        "primary": None,
+                        "secondary": None,
+                        "plan_type": "plus",
+                    },
+                },
+            }) + "\n",
+            encoding="utf-8",
+        )
+        os.utime(rollout, (now, now))
+        os.utime(rollout2, (now - 1000, now - 1000))
+        state_db = tmp / "state_5.sqlite"
+        con_s = sqlite3.connect(str(state_db))
+        con_s.execute("CREATE TABLE threads (id TEXT PRIMARY KEY, updated_at INTEGER, rollout_path TEXT, cwd TEXT, title TEXT)")
+        con_s.execute("INSERT INTO threads VALUES ('t2', ?, ?, 'cwd', 'title')", (int(now) - 39, str(rollout2)))
+        con_s.commit()
+        con_s.close()
+        statusd.CODEX_STATE_DB = state_db
+
+        _code, body = get(base + "/status.json")
+        cx_stale = (body.get("quota") or {}).get("codex") or {}
+        check("codex stale-mtime + premium-null skipped",
+              cx_stale.get("used_percent") == 99 and cx_stale.get("remaining_percent") == 1, cx_stale)
+
+        # Case 2: usageLimitExceeded older than 900s still locks 100%/0% until reset_at, without repeating alert
+        os.utime(tr, (now - 1000, now - 1000))
+        hist_db = tmp / "thread_history_1.sqlite"
+        con = sqlite3.connect(str(hist_db))
+        con.execute("CREATE TABLE thread_turns (thread_id TEXT, turn_id TEXT, status TEXT, error_json TEXT, started_at INTEGER, completed_at INTEGER)")
+        try_again_clock = datetime.fromtimestamp(reset_at).astimezone().strftime("%I:%M %p").lstrip("0")
+        con.execute(
+            "INSERT INTO thread_turns VALUES ('t1', 'u1', 'failed', ?, ?, ?)",
+            (json.dumps({"message": f"You hit your usage limit. try again at {try_again_clock}.", "codexErrorInfo": "usageLimitExceeded"}), int(now) - 7200, int(now) - 7200),
+        )
+        con.commit()
+        con.close()
+        statusd.CODEX_HISTORY_DB = hist_db
+        # Make sure rollout2 event is not newer than err_ts
+        os.utime(rollout, (now - 7200, now - 7200))
+        rollout.write_text(
+            json.dumps({
+                "type": "event_msg",
+                "timestamp": datetime.fromtimestamp(now - 7200, tz=timezone.utc).isoformat(),
+                "payload": {
+                    "type": "token_count",
+                    "rate_limits": {
+                        "limit_id": "codex",
+                        "primary": {"used_percent": 99.0, "window_minutes": 300, "resets_at": reset_at},
+                        "secondary": {"used_percent": 16.0, "window_minutes": 10080, "resets_at": reset_at + 86400},
+                        "plan_type": "plus",
+                    },
+                },
+            }) + "\n",
+            encoding="utf-8",
+        )
+        rollout2.unlink()
+
+        _code, body = get(base + "/status.json")
+        cx2 = (body.get("quota") or {}).get("codex") or {}
+        al2 = body.get("alert")
+        check("codex usageLimitExceeded persists past 900s without alert spam",
+              cx2.get("limited") is True and cx2.get("used_percent") == 100 and cx2.get("remaining_percent") == 0 and al2 is None,
+              {"cx": cx2, "alert": al2})
+
+        # Case 3: Antigravity 429 recovered by newer PLANNER_RESPONSE + 5h call count
+        tr.write_text(
+            json.dumps({
+                "type": "PLANNER_RESPONSE",
+                "status": "ERROR",
+                "created_at": datetime.fromtimestamp(now - 600, tz=timezone.utc).isoformat(),
+                "error": "HTTP 429 ResourceExhausted, reset after 1h0m0s",
+            }) + "\n" + json.dumps({
+                "type": "PLANNER_RESPONSE",
+                "status": "DONE",
+                "created_at": datetime.fromtimestamp(now - 60, tz=timezone.utc).isoformat(),
+                "input_tokens": 200,
+                "output_tokens": 80,
+                "cache_read_tokens": 500,
+            }) + "\n",
+            encoding="utf-8",
+        )
+        os.utime(tr, (now, now))
+        _code, body = get(base + "/status.json")
+        ag2 = (body.get("quota") or {}).get("antigravity") or {}
+        check("antigravity 429 recovered by newer response + 5h calls counted",
+              ag2.get("available") is True and ag2.get("limited") is False and ag2.get("recent_5h_calls", 0) >= 1 and "正常" in (ag2.get("status_text") or ""),
+              ag2)
+
+        # Case 4: Codex turn_aborted within 120s emits aborted alert
+        rollout.write_text(
+            json.dumps({
+                "type": "event_msg",
+                "timestamp": datetime.fromtimestamp(now - 20, tz=timezone.utc).isoformat(),
+                "payload": {"type": "turn_aborted"},
+            }) + "\n",
+            encoding="utf-8",
+        )
+        os.utime(rollout, (now - 20, now - 20))
+        statusd.CODEX_HISTORY_DB = Path("__nonexistent_hist__")
+        _code, body = get(base + "/status.json")
+        al4 = body.get("alert") or {}
+        check("codex turn_aborted -> aborted alert",
+              al4.get("type") == "aborted" and al4.get("agent") == "codex", al4)
+    finally:
+        statusd.SESSION_ROOTS = saved_roots
+        statusd.ANTIGRAVITY_BRAIN_ROOT = saved_ag
+        statusd.CODEX_HISTORY_DB = saved_hist
+        statusd.CODEX_STATE_DB = saved_state
+        statusd._manual.clear()
+        statusd._manual.update(saved_manual)
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def tool_error_not_aborted_test(base):
+    """TOOL_RESPONSE errors (like file does not exist) must not trigger aborted alert."""
+    import shutil
+    import tempfile
+    import time
+    from datetime import datetime, timezone
+
+    saved_ag = statusd.ANTIGRAVITY_BRAIN_ROOT
+    saved_manual = dict(statusd._manual)
+    tmp = Path(tempfile.mkdtemp())
+    now = time.time()
+    try:
+        conv = tmp / "conv-tool" / ".system_generated" / "logs"
+        conv.mkdir(parents=True)
+        (conv / "transcript.jsonl").write_text(
+            "\n".join([
+                json.dumps({
+                    "type": "PLANNER_RESPONSE",
+                    "created_at": datetime.fromtimestamp(now - 10, tz=timezone.utc).isoformat(),
+                    "tool_calls": [{"name": "read_file", "args": {"Path": "missing.txt"}}],
+                }),
+                json.dumps({
+                    "type": "TOOL_RESPONSE",
+                    "created_at": datetime.fromtimestamp(now - 5, tz=timezone.utc).isoformat(),
+                    "error": "file does not exist",
+                }),
+            ]) + "\n",
+            encoding="utf-8",
+        )
+        statusd.ANTIGRAVITY_BRAIN_ROOT = tmp
+        statusd._manual.clear()
+        _code, body = get(base + "/status.json")
+        check(
+            "TOOL_RESPONSE error does not trigger aborted alert",
+            not (body.get("alert") or {}).get("active", False),
+            body.get("alert"),
+        )
+    finally:
+        statusd.ANTIGRAVITY_BRAIN_ROOT = saved_ag
+        statusd._manual.clear()
+        statusd._manual.update(saved_manual)
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
     statusd.Handler.window = 60
+    saved_roots = statusd.SESSION_ROOTS
+    saved_ag = statusd.ANTIGRAVITY_BRAIN_ROOT
+    saved_ch = statusd.CODEX_HISTORY_DB
+    saved_cs = statusd.CODEX_STATE_DB
+    statusd.SESSION_ROOTS = []
+    statusd.ANTIGRAVITY_BRAIN_ROOT = Path("__nonexistent_ag_brain__")
+    statusd.CODEX_HISTORY_DB = Path("__nonexistent_codex_hist__")
+    statusd.CODEX_STATE_DB = Path("__nonexistent_codex_state__")
     srv = ThreadingHTTPServer(("127.0.0.1", 0), statusd.Handler)
     port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -281,7 +642,7 @@ def main():
     try:
         code, body = get(base + "/status.json")
         check("GET status.json", code == 200 and "status" in body, body)
-        check("schema keys", set(body) >= {"active", "waiting", "status", "detail", "updated"}, sorted(body))
+        check("schema keys", set(body) >= {"active", "waiting", "status", "detail", "updated", "pc"}, sorted(body))
         check("status in enum", body["status"] in ("developing", "waiting", "idle"), body["status"])
 
         # A client still claiming "waiting for a human" is not believed: nothing on this machine
@@ -335,8 +696,16 @@ def main():
         claude_turn_test(base)
         attribution_test(base)
         scan_tests(base)
+        antigravity_and_pc_test(base)
+        codex_sqlite_test(base)
+        quota_and_alert_test(base)
+        tool_error_not_aborted_test(base)
     finally:
         srv.shutdown()
+        statusd.SESSION_ROOTS = saved_roots
+        statusd.ANTIGRAVITY_BRAIN_ROOT = saved_ag
+        statusd.CODEX_HISTORY_DB = saved_ch
+        statusd.CODEX_STATE_DB = saved_cs
 
     print("ALL PASS" if fails == 0 else "%d FAILURES" % fails)
     return 0 if fails == 0 else 1

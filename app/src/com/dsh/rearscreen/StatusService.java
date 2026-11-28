@@ -3,13 +3,11 @@ package com.dsh.rearscreen;
 import android.app.Notification;
 import android.os.Handler;
 import android.os.Looper;
-import android.app.NotificationChannel;
 import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
@@ -17,6 +15,7 @@ import android.util.Log;
 import com.dsh.rearscreen.data.AgentState;
 import com.dsh.rearscreen.data.StateStore;
 import com.dsh.rearscreen.data.StatusSource;
+import com.dsh.rearscreen.reareye.RearEyeBridge;
 import com.dsh.rearscreen.shizuku.RearController;
 import com.dsh.rearscreen.shizuku.Shell;
 
@@ -39,11 +38,36 @@ import com.dsh.rearscreen.shizuku.Shell;
 public class StatusService extends Service implements StateStore.Listener {
 
     private static final String TAG = "RearStatus";
-    private static final String CHANNEL = "rearscreen";
     private static final int NOTE_ID = 41;
     private static final String ACTION_STOP = "com.dsh.rearscreen.STOP";
+    public static final String ACTION_CYCLE_METRIC = "com.dsh.rearscreen.CYCLE_METRIC";
+    public static final String ACTION_REFRESH = "com.dsh.rearscreen.REFRESH";
+    public static final String ACTION_TEST_FOCUS = "com.dsh.rearscreen.TEST_FOCUS";
+    public static final String ACTION_TEST_REAREYE = "com.dsh.rearscreen.TEST_REAREYE";
 
     private static volatile boolean running = false;
+    private static volatile boolean showingGpu = false;
+
+    public static class ActionReceiver extends BroadcastReceiver {
+        @Override
+        public void onReceive(Context ctx, Intent intent) {
+            String act = intent == null ? "" : String.valueOf(intent.getAction());
+            if (ACTION_CYCLE_METRIC.equals(act)) {
+                if (StateStore.MODE_ROTATE.equals(StateStore.metricMode(ctx))) {
+                    showingGpu = !showingGpu;
+                } else {
+                    String next = StateStore.cycleMetricMode(ctx);
+                    showingGpu = StateStore.MODE_GPU.equals(next);
+                }
+                updateNotificationStatic(ctx, StateStore.current(), false);
+            } else if (ACTION_REFRESH.equals(act)) {
+                new Thread(() -> {
+                    AgentState fetched = StatusSource.fetch(StateStore.source(ctx), 4000, 0, null);
+                    StateStore.publish(ctx, fetched);
+                }, "focus-refresh").start();
+            }
+        }
+    }
 
     private volatile boolean stopped;
     private Thread loop;
@@ -74,18 +98,110 @@ public class StatusService extends Service implements StateStore.Listener {
         super.onCreate();
         running = true;
         StateStore.addListener(this);
-        createChannel();
-        startForeground(NOTE_ID, buildNotification(StateStore.load(this)));
+        HyperFocusNotification.createChannel(this);
+        startForeground(NOTE_ID, HyperFocusNotification.build(this, StateStore.load(this), showingGpu, false));
+        scheduleRotate();
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+        String act = intent == null ? "" : String.valueOf(intent.getAction());
+        if (ACTION_STOP.equals(act)) {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (ACTION_TEST_FOCUS.equals(act)) {
+            sendTestNotification(this);
+        }
         startLoop();
+        scheduleRotate();
         return START_STICKY;
+    }
+
+    private final Runnable rotateRunnable = new Runnable() {
+        @Override public void run() {
+            if (stopped || !running) return;
+            if (StateStore.MODE_ROTATE.equals(StateStore.metricMode(StatusService.this))) {
+                AgentState cur = StateStore.current();
+                if (cur.ok && cur.pc.hasPc && cur.pc.gpuAvailable) {
+                    showingGpu = !showingGpu;
+                    updateNotification(cur, false);
+                }
+            }
+            watchdog.postDelayed(this, StateStore.rotateSec(StatusService.this) * 1000L);
+        }
+    };
+
+    private void scheduleRotate() {
+        watchdog.removeCallbacks(rotateRunnable);
+        watchdog.postDelayed(rotateRunnable, StateStore.rotateSec(this) * 1000L);
+    }
+
+    public static AgentState sampleDevState() {
+        java.util.Set<String> agents = new java.util.LinkedHashSet<>();
+        agents.add("antigravity");
+        agents.add("codex");
+        AgentState.PcMetrics pc = new AgentState.PcMetrics(
+                true, "Mio", 24, 48, 15.4, 32.0,
+                true, "RX 9070 GRE", 18, 5.3, 11.9, 42);
+        long resetSec = System.currentTimeMillis() / 1000L + 7200L;
+        AgentState.QuotaInfo quota = new AgentState.QuotaInfo(
+                true, 81, 19, resetSec, 13, "plus", false,
+                true, false, 0L, "正常可用");
+        return new AgentState(
+                true, "", 2, AgentState.DEV, agents, "工作区代码构建",
+                System.currentTimeMillis(), System.currentTimeMillis(), "test", pc,
+                AgentState.AlertInfo.EMPTY, quota);
+    }
+
+    public static AgentState sampleApprovalState() {
+        java.util.Set<String> agents = new java.util.LinkedHashSet<>();
+        agents.add("antigravity");
+        AgentState.PcMetrics pc = new AgentState.PcMetrics(
+                true, "Mio", 16, 44, 14.0, 32.0,
+                true, "RX 9070 GRE", 8, 4.1, 11.9, 39);
+        long resetSec = System.currentTimeMillis() / 1000L + 7200L;
+        AgentState.QuotaInfo quota = new AgentState.QuotaInfo(
+                true, 81, 19, resetSec, 13, "plus", false,
+                true, false, 0L, "正常可用");
+        AgentState.AlertInfo alert = new AgentState.AlertInfo(
+                "question", "antigravity", "Antigravity 提问", "是否允许执行真机部署验证？", 0L);
+        return new AgentState(
+                true, "", 1, AgentState.DEV, agents, "等待确认",
+                System.currentTimeMillis(), System.currentTimeMillis(), "test", pc, alert, quota);
+    }
+
+    public static AgentState sampleRateLimitState() {
+        java.util.Set<String> agents = new java.util.LinkedHashSet<>();
+        agents.add("codex");
+        AgentState.PcMetrics pc = new AgentState.PcMetrics(
+                true, "Mio", 10, 42, 13.4, 32.0,
+                true, "RX 9070 GRE", 4, 3.2, 11.9, 36);
+        long resetSec = System.currentTimeMillis() / 1000L + 5400L;
+        AgentState.QuotaInfo quota = new AgentState.QuotaInfo(
+                true, 100, 0, resetSec, 22, "plus", true,
+                true, false, 0L, "正常可用");
+        AgentState.AlertInfo alert = new AgentState.AlertInfo(
+                "rate_limit", "codex", "Codex 额度已满", "", resetSec);
+        return new AgentState(
+                true, "", 0, AgentState.IDLE, agents, "",
+                System.currentTimeMillis(), System.currentTimeMillis(), "test", pc, alert, quota);
+    }
+
+    public static void sendTestNotification(Context ctx) {
+        HyperFocusNotification.createChannel(ctx);
+        AgentState sample = sampleDevState();
+        StateStore.publish(ctx, sample);
+        updateNotificationStatic(ctx, sample, true);
+        if (StateStore.reareyeEnabled(ctx) && RearEyeBridge.isInstalled(ctx)) {
+            RearEyeBridge.push(ctx, sample, true, true, null);
+        }
+    }
+
+    public static void sendTestRearEyeCard(Context ctx, boolean popup, Runnable onDone) {
+        AgentState sample = sampleDevState();
+        StateStore.publish(ctx, sample);
+        RearEyeBridge.push(ctx, sample, popup, true, onDone);
     }
 
     private void startLoop() {
@@ -300,43 +416,100 @@ public class StatusService extends Service implements StateStore.Listener {
         }
     }
 
+    private String lastNotifStatus = "";
+    private String lastAlertSig = "";
+    private boolean wasDeveloping = false;
+    private String lastTaskDetail = "";
+    private String lastAgentsSummary = "";
+    private int offlineStreak = 0;
+
     @Override
     public void onState(AgentState s) {
-        updateNotification(s);
+        final long nowSec = System.currentTimeMillis() / 1000L;
+        if (s != null && s.ok) {
+            offlineStreak = 0;
+            if (s.quota.codexLimited && s.quota.codexResetsAtSec > nowSec + 5L) {
+                QuotaRestoreReceiver.scheduleIfNeeded(this, "codex", s.quota.codexResetsAtSec);
+            }
+            if (s.quota.agLimited && s.quota.agResetsAtSec > nowSec + 5L) {
+                QuotaRestoreReceiver.scheduleIfNeeded(this, "antigravity", s.quota.agResetsAtSec);
+            }
+            long schedCodex = StateStore.scheduledResetSec(this, "codex");
+            if (schedCodex > 0L && nowSec >= schedCodex && !s.quota.codexLimited) {
+                QuotaRestoreReceiver.triggerRestoredIfDue(this, "codex", schedCodex);
+            }
+            long schedAg = StateStore.scheduledResetSec(this, "antigravity");
+            if (schedAg > 0L && nowSec >= schedAg && !s.quota.agLimited) {
+                QuotaRestoreReceiver.triggerRestoredIfDue(this, "antigravity", schedAg);
+            }
+        }
+
+        final String curStatus = (s != null && s.ok) ? s.status : "";
+        final boolean isDev = AgentState.DEV.equals(curStatus);
+        final boolean isSyntheticTest = s != null && "test".equals(s.origin);
+        lastNotifStatus = curStatus;
+
+        final String curAlertSig = (s != null && s.ok && s.alert.isActive()) ? s.alert.signature() : "";
+        final boolean enterAlert = !curAlertSig.isEmpty() && !curAlertSig.equals(lastAlertSig);
+        if (curAlertSig.isEmpty() && !lastAlertSig.isEmpty()) {
+            HyperFocusNotification.clearAlert(this);
+        }
+        lastAlertSig = curAlertSig;
+
+        if (!isSyntheticTest && isDev) {
+            HyperFocusNotification.clearCompletedAndRestored(this);
+        }
+
+        // Always update foreground island silently (no forced lock-screen popup on normal work)
+        updateNotification(s, false);
+
+        if (!isSyntheticTest) {
+            if (enterAlert) {
+                if (!s.alert.isRateLimit()) {
+                    HyperFocusNotification.notifyAlert(this, s);
+                }
+            } else if (wasDeveloping && s != null && s.ok && AgentState.IDLE.equals(curStatus) && !s.alert.isActive()) {
+                String who = lastAgentsSummary.isEmpty() ? "Agent" : lastAgentsSummary;
+                String task = AgentState.cleanTaskDetail(lastTaskDetail);
+                String body = task.isEmpty() ? (who + " 已完成本轮开发任务") : (who + " 已完成「" + task + "」");
+                HyperFocusNotification.notifyLockEvent(
+                        this, "completed", who, "开发任务已完成", body, "✓ 完成", 0xFF10B981);
+            } else if (wasDeveloping && (s == null || !s.ok)) {
+                if (++offlineStreak == 2) {
+                    String who = lastAgentsSummary.isEmpty() ? "Agent" : lastAgentsSummary;
+                    HyperFocusNotification.notifyLockEvent(
+                            this, "aborted", who, "项目运行突然停止",
+                            who + " 连接意外中断，请前往电脑确认状态", "需排查", 0xFFF87171);
+                }
+            }
+
+            if (s != null && s.ok) {
+                wasDeveloping = isDev;
+                if (isDev) {
+                    if (!s.detail.trim().isEmpty()) lastTaskDetail = s.detail.trim();
+                    String ag = s.agentsSummary();
+                    if (!ag.isEmpty()) lastAgentsSummary = ag;
+                }
+            }
+        }
+
+        if (StateStore.reareyeEnabled(this) && RearEyeBridge.isInstalled(this)) {
+            RearEyeBridge.push(this, s, enterAlert && !s.alert.isRateLimit(), false, null);
+        }
         RearActivity.push(s);
     }
 
-    private void createChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
-        NotificationManager nm = getSystemService(NotificationManager.class);
-        if (nm == null) return;
-        NotificationChannel ch = new NotificationChannel(CHANNEL, "背屏状态", NotificationManager.IMPORTANCE_MIN);
-        ch.setShowBadge(false);
-        ch.setSound(null, null);
-        ch.enableVibration(false);
-        nm.createNotificationChannel(ch);
+    private void updateNotification(AgentState s, boolean floatOnce) {
+        updateNotificationStatic(this, s, floatOnce);
     }
 
-    private Notification buildNotification(AgentState s) {
-        PendingIntent open = PendingIntent.getActivity(this, 0,
-                new Intent(this, MainActivity.class),
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder b = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? new Notification.Builder(this, CHANNEL)
-                : new Notification.Builder(this);
-        b.setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentTitle(s.word())
-                .setContentText(s.detailLine().isEmpty() ? s.countsLine() : s.detailLine())
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .setContentIntent(open);
-        return b.build();
-    }
-
-    private void updateNotification(AgentState s) {
+    public static void updateNotificationStatic(Context ctx, AgentState s, boolean floatOnce) {
         try {
-            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            if (nm != null) nm.notify(NOTE_ID, buildNotification(s));
+            HyperFocusNotification.createChannel(ctx);
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.notify(NOTE_ID, HyperFocusNotification.build(ctx, s, showingGpu, floatOnce));
+            }
         } catch (Throwable ignored) { }
     }
 
@@ -346,6 +519,7 @@ public class StatusService extends Service implements StateStore.Listener {
         watchdog.removeCallbacksAndMessages(null);
         running = false;
         StateStore.removeListener(this);
+        RearEyeBridge.clear(this, null);
         if (loop != null) loop.interrupt();
         loop = null;
         super.onDestroy();

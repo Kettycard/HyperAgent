@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="notif_title">#FF14161D</color>
+    <color name="notif_sub">#FF596070</color>
+    <color name="notif_pill_bg">#160D84FF</color>
+    <color name="notif_pill_text">#FF0D84FF</color>
+    <color name="notif_track">#18000000</color>
+    <color name="notif_divider">#14000000</color>
+</resources>

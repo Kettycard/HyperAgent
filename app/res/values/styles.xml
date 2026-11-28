@@ -21,12 +21,12 @@
         black — an app that opens on a white card and then turns black reads as a flash, and on
         this phone the settings screen is opened at night.
     -->
-    <style name="Theme.Rear.Settings" parent="@android:style/Theme.DeviceDefault.NoActionBar">
-        <item name="android:windowBackground">#FF101015</item>
-        <item name="android:colorBackground">#FF101015</item>
-        <item name="android:statusBarColor">#FF101015</item>
-        <item name="android:navigationBarColor">#FF101015</item>
-        <item name="android:windowLightStatusBar">false</item>
+    <style name="Theme.Rear.Settings" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">#FFF3F5F9</item>
+        <item name="android:colorBackground">#FFF3F5F9</item>
+        <item name="android:statusBarColor">#FFF3F5F9</item>
+        <item name="android:navigationBarColor">#FFF3F5F9</item>
+        <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
     </style>

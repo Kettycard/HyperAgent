@@ -19,9 +19,42 @@ public final class StateStore {
     private static final String K_SOURCE = "source";
     private static final String K_INTERVAL = "interval_sec";
     private static final String K_ENABLED = "panel_enabled";
+    private static final String K_REAREYE_ENABLED = "reareye_enabled";
+    private static final String K_REAREYE_STYLE = "reareye_style_v2";
+    private static final String K_ALERT_VIBRATE = "alert_vibrate";
+    private static final String K_FOCUS_ENABLED = "focus_enabled";
+    private static final String K_METRIC_MODE = "metric_mode";
+    private static final String K_ROTATE_SEC = "rotate_sec";
+    private static final String K_UI_THEME = "ui_theme";
+    private static final String K_ISLAND_SHOW_PC = "island_show_pc";
+    private static final String K_LOCK_EVENTS_ONLY = "lock_events_only";
+    private static final String K_PET_SKIN = "pet_skin";
+    private static final String K_APP_ICON = "app_icon";
+    private static final String K_SCHEDULED_RESET_PREFIX = "scheduled_reset_";
+    private static final String K_NOTIFIED_RESET_PREFIX = "notified_reset_";
     private static final String K_DISPLAY = "display_id";
     private static final String K_STRATEGY = "launch_strategy";
     private static final String SEP = "\u0001";
+
+    public static final String MODE_ROTATE = "rotate";
+    public static final String MODE_CPU = "cpu";
+    public static final String MODE_GPU = "gpu";
+    public static final String THEME_HYPEROS = "hyperos";
+    public static final String THEME_MATERIAL = "material";
+
+    public static final String SKIN_CORAL = "coral";
+    public static final String SKIN_EMERALD = "emerald";
+    public static final String SKIN_AURORA = "aurora";
+
+    public static final String ICON_CRAB = "crab";
+    public static final String ICON_TERMINAL = "terminal";
+    public static final String ICON_AURORA = "aurora";
+
+    public static final String STYLE_PET = "pet";
+    public static final String STYLE_A = "minimal";
+    public static final String STYLE_B = "capsule";
+    public static final String STYLE_C = "glass";
+    public static final String STYLE_D = "progress";
 
     /** Fields per record: fetched, ok, active, status, detail, updated. */
     private static final int FIELDS = 6;
@@ -81,10 +114,10 @@ public final class StateStore {
     }
 
     public static int intervalSec(Context c) {
-        return prefs(c).getInt(K_INTERVAL, 10);
+        return prefs(c).getInt(K_INTERVAL, 4);
     }
     public static void setIntervalSec(Context c, int v) {
-        prefs(c).edit().putInt(K_INTERVAL, Math.max(3, Math.min(120, v))).apply();
+        prefs(c).edit().putInt(K_INTERVAL, Math.max(2, Math.min(60, v))).apply();
     }
 
     public static boolean enabled(Context c) {
@@ -92,6 +125,127 @@ public final class StateStore {
     }
     public static void setEnabled(Context c, boolean v) {
         prefs(c).edit().putBoolean(K_ENABLED, v).apply();
+    }
+
+    public static boolean focusEnabled(Context c) {
+        return prefs(c).getBoolean(K_FOCUS_ENABLED, true);
+    }
+    public static void setFocusEnabled(Context c, boolean v) {
+        prefs(c).edit().putBoolean(K_FOCUS_ENABLED, v).apply();
+    }
+
+    public static boolean reareyeEnabled(Context c) {
+        return prefs(c).getBoolean(K_REAREYE_ENABLED, true);
+    }
+    public static void setReareyeEnabled(Context c, boolean v) {
+        prefs(c).edit().putBoolean(K_REAREYE_ENABLED, v).apply();
+    }
+
+    public static String reareyeStyle(Context c) {
+        String s = prefs(c).getString(K_REAREYE_STYLE, STYLE_PET);
+        if (STYLE_PET.equals(s) || STYLE_A.equals(s) || STYLE_B.equals(s)
+                || STYLE_C.equals(s) || STYLE_D.equals(s)) return s;
+        return STYLE_PET;
+    }
+    public static void setReareyeStyle(Context c, String style) {
+        String v = (STYLE_PET.equals(style) || STYLE_A.equals(style) || STYLE_B.equals(style)
+                || STYLE_C.equals(style) || STYLE_D.equals(style))
+                ? style : STYLE_PET;
+        prefs(c).edit().putString(K_REAREYE_STYLE, v).apply();
+    }
+
+    public static boolean alertVibrate(Context c) {
+        return prefs(c).getBoolean(K_ALERT_VIBRATE, true);
+    }
+    public static void setAlertVibrate(Context c, boolean v) {
+        prefs(c).edit().putBoolean(K_ALERT_VIBRATE, v).apply();
+    }
+
+    public static String metricMode(Context c) {
+        String m = prefs(c).getString(K_METRIC_MODE, MODE_ROTATE);
+        if (MODE_CPU.equals(m) || MODE_GPU.equals(m)) return m;
+        return MODE_ROTATE;
+    }
+    public static void setMetricMode(Context c, String mode) {
+        String v = (MODE_CPU.equals(mode) || MODE_GPU.equals(mode)) ? mode : MODE_ROTATE;
+        prefs(c).edit().putString(K_METRIC_MODE, v).apply();
+    }
+    public static String cycleMetricMode(Context c) {
+        String cur = metricMode(c);
+        String next = MODE_ROTATE.equals(cur) ? MODE_CPU : (MODE_CPU.equals(cur) ? MODE_GPU : MODE_ROTATE);
+        setMetricMode(c, next);
+        return next;
+    }
+
+    public static int rotateSec(Context c) {
+        return prefs(c).getInt(K_ROTATE_SEC, 6);
+    }
+    public static void setRotateSec(Context c, int sec) {
+        prefs(c).edit().putInt(K_ROTATE_SEC, Math.max(3, Math.min(30, sec))).apply();
+    }
+
+    public static String uiTheme(Context c) {
+        String v = prefs(c).getString(K_UI_THEME, THEME_HYPEROS);
+        return THEME_MATERIAL.equals(v) ? THEME_MATERIAL : THEME_HYPEROS;
+    }
+    public static void setUiTheme(Context c, String theme) {
+        String v = THEME_MATERIAL.equals(theme) ? THEME_MATERIAL : THEME_HYPEROS;
+        prefs(c).edit().putString(K_UI_THEME, v).apply();
+    }
+    public static boolean isMaterialTheme(Context c) {
+        return THEME_MATERIAL.equals(uiTheme(c));
+    }
+
+    public static boolean islandShowPc(Context c) {
+        return prefs(c).getBoolean(K_ISLAND_SHOW_PC, false);
+    }
+    public static void setIslandShowPc(Context c, boolean v) {
+        prefs(c).edit().putBoolean(K_ISLAND_SHOW_PC, v).apply();
+    }
+
+    public static boolean lockEventsOnly(Context c) {
+        return prefs(c).getBoolean(K_LOCK_EVENTS_ONLY, true);
+    }
+    public static void setLockEventsOnly(Context c, boolean v) {
+        prefs(c).edit().putBoolean(K_LOCK_EVENTS_ONLY, v).apply();
+    }
+
+    public static String petSkin(Context c) {
+        String s = prefs(c).getString(K_PET_SKIN, SKIN_CORAL);
+        if (SKIN_EMERALD.equals(s) || SKIN_AURORA.equals(s)) return s;
+        return SKIN_CORAL;
+    }
+    public static void setPetSkin(Context c, String skin) {
+        String v = (SKIN_EMERALD.equals(skin) || SKIN_AURORA.equals(skin)) ? skin : SKIN_CORAL;
+        prefs(c).edit().putString(K_PET_SKIN, v).apply();
+    }
+
+    public static String appIcon(Context c) {
+        String s = prefs(c).getString(K_APP_ICON, ICON_CRAB);
+        if (ICON_TERMINAL.equals(s) || ICON_AURORA.equals(s)) return s;
+        return ICON_CRAB;
+    }
+    public static void setAppIcon(Context c, String icon) {
+        String v = (ICON_TERMINAL.equals(icon) || ICON_AURORA.equals(icon)) ? icon : ICON_CRAB;
+        prefs(c).edit().putString(K_APP_ICON, v).apply();
+    }
+
+    public static long scheduledResetSec(Context c, String agent) {
+        return prefs(c).getLong(K_SCHEDULED_RESET_PREFIX + safeKey(agent), 0L);
+    }
+    public static void setScheduledResetSec(Context c, String agent, long sec) {
+        prefs(c).edit().putLong(K_SCHEDULED_RESET_PREFIX + safeKey(agent), Math.max(0L, sec)).apply();
+    }
+
+    public static long notifiedResetSec(Context c, String agent) {
+        return prefs(c).getLong(K_NOTIFIED_RESET_PREFIX + safeKey(agent), 0L);
+    }
+    public static void setNotifiedResetSec(Context c, String agent, long sec) {
+        prefs(c).edit().putLong(K_NOTIFIED_RESET_PREFIX + safeKey(agent), Math.max(0L, sec)).apply();
+    }
+
+    private static String safeKey(String agent) {
+        return agent == null ? "unknown" : agent.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
     /**
