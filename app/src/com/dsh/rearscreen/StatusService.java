@@ -431,16 +431,9 @@ public class StatusService extends Service implements StateStore.Listener {
             if (s.quota.codexLimited && s.quota.codexResetsAtSec > nowSec + 5L) {
                 QuotaRestoreReceiver.scheduleIfNeeded(this, "codex", s.quota.codexResetsAtSec);
             }
-            if (s.quota.agLimited && s.quota.agResetsAtSec > nowSec + 5L) {
-                QuotaRestoreReceiver.scheduleIfNeeded(this, "antigravity", s.quota.agResetsAtSec);
-            }
             long schedCodex = StateStore.scheduledResetSec(this, "codex");
             if (schedCodex > 0L && nowSec >= schedCodex && !s.quota.codexLimited) {
                 QuotaRestoreReceiver.triggerRestoredIfDue(this, "codex", schedCodex);
-            }
-            long schedAg = StateStore.scheduledResetSec(this, "antigravity");
-            if (schedAg > 0L && nowSec >= schedAg && !s.quota.agLimited) {
-                QuotaRestoreReceiver.triggerRestoredIfDue(this, "antigravity", schedAg);
             }
         }
 

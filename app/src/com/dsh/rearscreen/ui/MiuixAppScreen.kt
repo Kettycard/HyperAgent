@@ -443,33 +443,6 @@ private fun MiuixDashboardPage(
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
-
-                Spacer(Modifier.height(12.dp))
-                HorizontalDivider()
-                Spacer(Modifier.height(12.dp))
-
-                val agReset = AgentState.QuotaInfo.formatResetClock(q.agResetsAtSec)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Antigravity" + if (q.agLimited && agReset.isNotEmpty()) " · $agReset 恢复" else "",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = when {
-                            !s.ok -> "离线"
-                            q.agLimited -> "已受限"
-                            else -> q.agStatusText.ifEmpty { "正常可用" }
-                        },
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (!s.ok || q.agLimited) badColor else goodColor,
-                    )
-                }
             }
         }
 

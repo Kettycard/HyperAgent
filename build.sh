@@ -25,8 +25,8 @@ fi
 export ANDROID_HOME="$SDK"
 export ANDROID_SDK_ROOT="$SDK"
 
-VERSION_CODE="${VERSION_CODE:-65}"
-VERSION_NAME="${VERSION_NAME:-6.7}"
+VERSION_CODE="${VERSION_CODE:-66}"
+VERSION_NAME="${VERSION_NAME:-6.8}"
 
 # Ensure build-tools/36.0.0 directory exists (AGP matches directory name to Pkg.Revision)
 if [ ! -d "$SDK/build-tools/36.0.0" ] && [ -d "$SDK/build-tools/android-16" ]; then

@@ -551,9 +551,10 @@ def quota_and_alert_test(base):
         os.utime(tr, (now, now))
         _code, body = get(base + "/status.json")
         ag2 = (body.get("quota") or {}).get("antigravity") or {}
-        check("antigravity 429 recovered by newer response + 5h calls counted",
-              ag2.get("available") is True and ag2.get("limited") is False and ag2.get("recent_5h_calls", 0) >= 1 and "正常" in (ag2.get("status_text") or ""),
-              ag2)
+        al_ag = body.get("alert")
+        check("antigravity 429 recovered by newer response without fake quota",
+              ag2.get("available") is False and ag2.get("limited") is False and al_ag is None,
+              {"ag": ag2, "alert": al_ag})
 
         # Case 4: Codex turn_aborted within 120s emits aborted alert
         rollout.write_text(

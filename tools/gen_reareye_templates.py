@@ -490,10 +490,10 @@ QUOTA_MANIFEST = """<Widget frameRate="15" useVariableUpdater="DateTime.Minute" 
     <Text x="(#card_w - (14 * #scale))" y="(62 * #scale)" align="right" size="(12 * #scale)" fontPath="@font_sys" fontPathWeight="440" textExp="@codex_weekly_text" color="#94A3B8"/>
   </Group>
 
-  <!-- 下半能量舱：Antigravity -->
+  <!-- 下半能量舱：Codex 周窗口 -->
   <Group x="#safe_x" y="(140 * #scale)">
     <Rectangle w="#card_w" h="(58 * #scale)" cornerRadiusExp="(18 * #scale)" fillColor="#16FFFFFF" alpha="ifelse(#is_aod, 70, 255)"/>
-    <Text x="(14 * #scale)" y="(10 * #scale)" size="(14 * #scale)" fontPath="@font_sys" fontPathWeight="560" text="Antigravity" color="#F8FAFC"/>
+    <Text x="(14 * #scale)" y="(10 * #scale)" size="(14 * #scale)" fontPath="@font_sys" fontPathWeight="560" text="Codex 周窗口" color="#F8FAFC"/>
     <Text x="(14 * #scale)" y="(32 * #scale)" width="(#card_w - (116 * #scale))" size="(12 * #scale)" fontPath="@font_sys" fontPathWeight="420" textExp="@ag_sub_text" color="#94A3B8" ellipsis="true"/>
     <Rectangle x="(#card_w - (96 * #scale))" y="(15 * #scale)" w="(84 * #scale)" h="(28 * #scale)" cornerRadiusExp="(14 * #scale)" fillColor="@ag_badge_bg"/>
     <Text x="(#card_w - (54 * #scale))" y="(29 * #scale)" align="center" alignV="center" size="(12 * #scale)" fontPath="@font_sys" fontPathWeight="560" textExp="@ag_status_text" color="@ag_badge_color"/>

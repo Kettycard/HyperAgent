@@ -831,7 +831,7 @@ public final class RearEyeBridge {
                 "随时待命",
                 "#FFFFFF", "#94A3B8", "#26FFFFFF", "#E2E8F0",
                 "Codex", s.quota.codexLimited ? "已受限" : "待机",
-                "Antigravity", s.quota.agLimited ? "已受限" : "待机",
+                "5h 额度", s.quota.hasCodex ? (s.quota.codexLimited ? "充电中" : ("剩 " + s.quota.codexRemainingPct + "%")) : "待命",
                 "空闲", 100
         );
     }
@@ -933,7 +933,7 @@ public final class RearEyeBridge {
         try {
             AgentState.QuotaInfo q = s.quota;
             String skin = StateStore.petSkin(app);
-            boolean anyLimit = q.codexLimited || q.agLimited;
+            boolean anyLimit = q.codexLimited;
 
             int codexPct = !s.ok ? 0 : (!q.hasCodex ? 0 : (q.codexLimited ? 0 : Math.max(0, Math.min(100, q.codexRemainingPct))));
             String codexPctText = !s.ok ? "离线"
@@ -948,13 +948,12 @@ public final class RearEyeBridge {
             String codexPlan = q.codexPlan.isEmpty() ? "Codex" : ("Codex · " + q.codexPlan.toUpperCase(Locale.ROOT));
             String codexWeeklyText = q.hasCodex ? ("周用 " + q.codexWeeklyUsedPct + "%") : "";
 
-            String agReset = AgentState.QuotaInfo.formatResetClock(q.agResetsAtSec);
-            String agStatusText = !s.ok ? "离线" : (q.agLimited ? "已受限" : "正常可用");
-            String agSubText = !s.ok ? "未连接"
-                    : (q.agLimited && !agReset.isEmpty() ? ("预计 " + agReset + " 恢复")
-                    : (q.agStatusText.isEmpty() ? "本地统计正常" : clip(q.agStatusText, 18)));
-            String agBadgeBg = !s.ok || q.agLimited ? "#38FB7185" : "#3034D399";
-            String agBadgeColor = !s.ok || q.agLimited ? "#FB7185" : "#34D399";
+            boolean wkWarn = !s.ok || (q.hasCodex && q.codexWeeklyUsedPct >= 85);
+            String wkStatusText = !s.ok ? "离线" : (q.hasCodex ? ("已用 " + q.codexWeeklyUsedPct + "%") : "待同步");
+            String wkSubText = !s.ok ? "未连接"
+                    : (q.codexPlan.isEmpty() ? "7 天累计用量" : ("套餐 " + q.codexPlan.toUpperCase(Locale.ROOT) + " · 7 天用量"));
+            String wkBadgeBg = wkWarn ? "#38FB7185" : "#3034D399";
+            String wkBadgeColor = wkWarn ? "#FB7185" : "#34D399";
 
             JSONObject quotaInfo = new JSONObject()
                     .put("skin", skin)
@@ -966,11 +965,11 @@ public final class RearEyeBridge {
                     .put("codexResetText", codexResetText)
                     .put("codexPlan", codexPlan)
                     .put("codexWeeklyText", codexWeeklyText)
-                    .put("agLimited", q.agLimited ? 1 : 0)
-                    .put("agStatusText", agStatusText)
-                    .put("agSubText", agSubText)
-                    .put("agBadgeBg", agBadgeBg)
-                    .put("agBadgeColor", agBadgeColor);
+                    .put("agLimited", 0)
+                    .put("agStatusText", wkStatusText)
+                    .put("agSubText", wkSubText)
+                    .put("agBadgeBg", wkBadgeBg)
+                    .put("agBadgeColor", wkBadgeColor);
 
             JSONObject paramV2 = new JSONObject()
                     .put("protocol", 1)
@@ -1139,13 +1138,13 @@ public final class RearEyeBridge {
     static String buildQuotaCardJson(AgentState s) {
         try {
             final AgentState.QuotaInfo q = s.quota;
-            final boolean anyLimit = q.codexLimited || q.agLimited;
+            final boolean anyLimit = q.codexLimited;
             final boolean tight = q.hasCodex && q.codexRemainingPct <= 20;
 
             final String statusText = !s.ok ? "离线" : (anyLimit ? "已受限" : (tight ? "偏紧" : "正常"));
             final String statusColor = !s.ok ? "#F87171" : (anyLimit ? "#F87171" : (tight ? "#FBBF24" : "#60A5FA"));
 
-            String sub = "Codex · Antigravity";
+            String sub = "Codex 5h · 7 天窗口";
             if (q.hasCodex) {
                 StringBuilder sb = new StringBuilder("Codex 周用 ").append(q.codexWeeklyUsedPct).append('%');
                 if (!q.codexPlan.isEmpty()) sb.append(" · ").append(q.codexPlan.toUpperCase(Locale.ROOT));
@@ -1178,20 +1177,19 @@ public final class RearEyeBridge {
                 cxColor = q.codexRemainingPct <= 20 ? "#FBBF24" : "#FFFFFF";
             }
 
-            String agReset = AgentState.QuotaInfo.formatResetClock(q.agResetsAtSec);
-            String agLabel = (q.agLimited && !agReset.isEmpty()) ? ("AG · " + agReset) : "Antigravity";
-            String agVal = !s.ok ? "离线" : (q.agLimited ? "已受限" : (q.agStatusText.isEmpty() ? "正常可用" : q.agStatusText));
-            String agColor = !s.ok ? "#F87171" : (q.agLimited ? "#F87171" : "#34D399");
+            String wkLabel = "Codex · 周用";
+            String wkVal = !s.ok ? "离线" : (q.hasCodex ? (q.codexWeeklyUsedPct + "%") : "待同步");
+            String wkColor = !s.ok ? "#F87171" : (q.codexWeeklyUsedPct >= 85 ? "#F87171" : "#34D399");
 
             JSONObject hintInfo = new JSONObject()
                     .put("content", cxLabel)
                     .put("colorContentDark", "#D1D5DB")
                     .put("title", cxVal)
                     .put("colorTitleDark", cxColor)
-                    .put("subContent", agLabel)
+                    .put("subContent", wkLabel)
                     .put("colorSubContentDark", "#D1D5DB")
-                    .put("subTitle", agVal)
-                    .put("colorSubTitleDark", agColor);
+                    .put("subTitle", wkVal)
+                    .put("colorSubTitleDark", wkColor);
 
             JSONObject baseInfo = new JSONObject()
                     .put("title", "额度监控 · " + statusText)

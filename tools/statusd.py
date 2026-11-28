@@ -777,12 +777,10 @@ def _scan_codex_quota(now: float) -> tuple[dict[str, Any], dict[str, Any] | None
 def _scan_antigravity_quota_and_alert(now: float) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """Scans Antigravity transcripts for ask_question/approval stalls, HTTP 429 cooldowns, and local 5h calls."""
     ag_q: dict[str, Any] = {
-        "available": ANTIGRAVITY_BRAIN_ROOT.is_dir(),
+        "available": False,
         "limited": False,
         "resets_at": 0,
-        "status_text": "正常可用",
-        "recent_5h_calls": 0,
-        "recent_5h_tokens": 0,
+        "status_text": "",
     }
     alert: dict[str, Any] | None = None
     if not ANTIGRAVITY_BRAIN_ROOT.is_dir():
@@ -805,7 +803,6 @@ def _scan_antigravity_quota_and_alert(now: float) -> tuple[dict[str, Any], dict[
         return ag_q, None
 
     files.sort(key=lambda x: x[0], reverse=True)
-    ag_q["available"] = True
 
     latest_err_ts = 0.0
     latest_err_reset_at = 0
@@ -922,18 +919,12 @@ def _scan_antigravity_quota_and_alert(now: float) -> tuple[dict[str, Any], dict[
                         ag_aborted_ts = t_ts
                         ag_aborted_msg = (t_err.strip()[:48] if t_err.strip() else "会话意外中断，请回电脑查看")
 
-    ag_q["recent_5h_calls"] = recent_5h_calls
-    ag_q["recent_5h_tokens"] = recent_5h_tokens
-
     in_cooldown = latest_err_ts > 0 and (
         (latest_err_reset_at > 0 and now < latest_err_reset_at)
         or (latest_err_reset_at == 0 and now - latest_err_ts <= 900)
     )
     recovered = latest_ok_ts > latest_err_ts + 5
     if in_cooldown and not recovered:
-        ag_q["limited"] = True
-        ag_q["resets_at"] = latest_err_reset_at
-        ag_q["status_text"] = "已受限"
         if now - latest_err_ts <= 900 and alert is None:
             reset_clock = (
                 datetime.fromtimestamp(latest_err_reset_at).astimezone().strftime("%H:%M")
@@ -946,8 +937,6 @@ def _scan_antigravity_quota_and_alert(now: float) -> tuple[dict[str, Any], dict[
                 "message": f"预计 {reset_clock} 恢复" if latest_err_reset_at else "模型配额已用尽",
                 "reset_at": latest_err_reset_at,
             }
-    else:
-        ag_q["status_text"] = f"正常 · {recent_5h_calls}次" if recent_5h_calls > 0 else "正常可用"
 
     if alert is None and ag_aborted_ts > 0 and ag_aborted_ts >= latest_ok_ts:
         alert = {

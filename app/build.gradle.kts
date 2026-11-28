@@ -4,8 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val appVersionCode = (project.findProperty("VERSION_CODE")?.toString()?.toIntOrNull()) ?: 65
-val appVersionName = project.findProperty("VERSION_NAME")?.toString() ?: "6.7"
+val appVersionCode = (project.findProperty("VERSION_CODE")?.toString()?.toIntOrNull()) ?: 66
+val appVersionName = project.findProperty("VERSION_NAME")?.toString() ?: "6.8"
 
 val versionGenDir = layout.buildDirectory.dir("generated/source/version")
 val aidlGenDir = layout.buildDirectory.dir("generated/source/aidl")

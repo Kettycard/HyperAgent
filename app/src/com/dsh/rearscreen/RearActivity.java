@@ -679,16 +679,18 @@ public class RearActivity extends Activity {
                 p.setShader(null);
             }
 
-            // Bottom Card: Antigravity Aurora Ring
+            // Bottom Card: Codex 7D Weekly Quota Ring
+            int wkRem = (!state.ok || !q.hasCodex) ? 0 : Math.max(0, Math.min(100, 100 - q.codexWeeklyUsedPct));
+            boolean wkWarn = !state.ok || wkRem <= 15;
             float aTop = 334f * k, aBot = 532f * k;
             r.set(left, aTop, right, aBot);
             p.setShader(new LinearGradient(left, aTop, right, aBot,
-                    q.agLimited ? 0xFF27141D : 0xFF15192B, 0xFF0E111B, Shader.TileMode.CLAMP));
+                    wkWarn ? 0xFF27141D : 0xFF15192B, 0xFF0E111B, Shader.TileMode.CLAMP));
             c.drawRoundRect(r, 30f * k, 30f * k, p);
             p.setShader(null);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(2f * k);
-            p.setColor(q.agLimited ? 0x58FB7185 : 0x588B5CF6);
+            p.setColor(wkWarn ? 0x58FB7185 : 0x588B5CF6);
             c.drawRoundRect(r, 30f * k, 30f * k, p);
             p.setStyle(Paint.Style.FILL);
 
@@ -701,8 +703,8 @@ public class RearActivity extends Activity {
             c.drawCircle(ringCx, ringCy, ringR, p);
 
             p.setShader(new LinearGradient(ringCx - ringR, ringCy - ringR, ringCx + ringR, ringCy + ringR,
-                    q.agLimited ? 0xFFF43F5E : 0xFF38BDF8, q.agLimited ? 0xFFFB923C : 0xFFA855F7, Shader.TileMode.CLAMP));
-            float sweep = q.agLimited ? 82f : (260f + 26f * (float) Math.sin(animSec * 2.0));
+                    wkWarn ? 0xFFF43F5E : 0xFF38BDF8, wkWarn ? 0xFFFB923C : 0xFFA855F7, Shader.TileMode.CLAMP));
+            float sweep = (!state.ok || !q.hasCodex) ? 36f : Math.max(18f, 360f * wkRem / 100f);
             c.drawArc(r, -90f, sweep, false, p);
             p.setShader(null);
             p.setStyle(Paint.Style.FILL);
@@ -711,20 +713,21 @@ public class RearActivity extends Activity {
             p.setTypeface(FACE_UNIT);
             p.setTextSize(26f * k);
             p.setColor(Color.WHITE);
-            c.drawText(q.agLimited ? "受限" : "AG", ringCx, ringCy + 9f * k, p);
+            c.drawText(!state.ok ? "离线" : (q.hasCodex ? (wkRem + "%") : "--"), ringCx, ringCy + 9f * k, p);
 
             p.setTextAlign(Paint.Align.LEFT);
             p.setTypeface(FACE_UNIT);
             p.setTextSize(24f * k);
             p.setColor(0xFFA78BFA);
-            c.drawText("ANTIGRAVITY", left + 176f * k, aTop + 68f * k, p);
+            String planTag = q.codexPlan.isEmpty() ? "CODEX · 7D 周额度" : ("CODEX " + q.codexPlan.toUpperCase(java.util.Locale.ROOT) + " · 7D");
+            c.drawText(planTag, left + 176f * k, aTop + 68f * k, p);
 
-            String agBig = !state.ok ? "离线"
-                    : (q.agLimited ? "已受限" : (q.agStatusText.isEmpty() ? "正常可用" : q.agStatusText));
+            String wkBig = !state.ok ? "离线"
+                    : (!q.hasCodex ? "待同步" : ("周已用 " + q.codexWeeklyUsedPct + "%"));
             p.setTypeface(FACE_WORD);
             p.setTextSize(42f * k);
-            p.setColor(q.agLimited || !state.ok ? 0xFFFDA4AF : Color.WHITE);
-            c.drawText(fit(agBig, Math.max(100f * k, right - (left + 176f * k) - 16f * k)),
+            p.setColor(wkWarn ? 0xFFFDA4AF : Color.WHITE);
+            c.drawText(fit(wkBig, Math.max(100f * k, right - (left + 176f * k) - 16f * k)),
                     left + 176f * k, aTop + 132f * k, p);
 
             drawPageDots(c, k, h, left, visW, 1);
@@ -771,7 +774,7 @@ public class RearActivity extends Activity {
                 return rst.isEmpty() ? "额度已满" : (rst + " 恢复");
             }
             if (state.quota.hasCodex) return "Codex 剩 " + state.quota.codexRemainingPct + "%";
-            return state.quota.agStatusText.isEmpty() ? "随时待命" : state.quota.agStatusText;
+            return "随时待命";
         }
 
         private String fit(String text, float maxWidth) {

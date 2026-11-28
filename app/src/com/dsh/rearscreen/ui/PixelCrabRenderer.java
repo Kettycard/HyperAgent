@@ -43,8 +43,8 @@ public final class PixelCrabRenderer {
             if (s.alert.isAborted()) return MOOD_STOPPED;
             if (s.alert.isRateLimit()) return MOOD_QUOTA_LOW;
         }
-        if (s.quota.codexLimited || s.quota.agLimited) return MOOD_QUOTA_LOW;
         if (AgentState.DEV.equals(s.status)) return MOOD_WORKING;
+        if (s.quota.codexLimited) return MOOD_QUOTA_LOW;
         return MOOD_IDLE;
     }
 
@@ -98,18 +98,30 @@ public final class PixelCrabRenderer {
 
         float bobY = 0f;
         float tiltDeg = 0f;
-        if (MOOD_WORKING.equals(mood)) {
-            bobY = (float) Math.sin(t * 7.0) * unit * 0.35f;
-        } else if (MOOD_IDLE.equals(mood)) {
-            bobY = (float) Math.sin(t * 2.0) * unit * 0.25f + unit * 0.3f;
-        } else if (MOOD_APPROVAL.equals(mood)) {
-            bobY = -(float) Math.abs(Math.sin(t * 6.5)) * unit * 1.1f;
-        } else if (MOOD_STOPPED.equals(mood)) {
-            tiltDeg = (float) Math.sin(t * 14.0) * 5.2f;
-        } else if (MOOD_COMPLETED.equals(mood) || MOOD_QUOTA_RESTORED.equals(mood)) {
-            bobY = -(float) Math.abs(Math.sin(t * 5.2)) * unit * 1.25f;
-        } else if (MOOD_QUOTA_LOW.equals(mood)) {
-            bobY = unit * 0.65f + (float) Math.sin(t * 1.6) * unit * 0.12f;
+        if (mini) {
+            if (MOOD_IDLE.equals(mood)) {
+                bobY = unit * 0.35f;
+            } else if (MOOD_APPROVAL.equals(mood)) {
+                bobY = -unit * 0.3f;
+            } else if (MOOD_STOPPED.equals(mood)) {
+                tiltDeg = -7.5f;
+            } else if (MOOD_QUOTA_LOW.equals(mood)) {
+                bobY = unit * 0.45f;
+            }
+        } else {
+            if (MOOD_WORKING.equals(mood)) {
+                bobY = (float) Math.sin(t * 7.0) * unit * 0.35f;
+            } else if (MOOD_IDLE.equals(mood)) {
+                bobY = (float) Math.sin(t * 2.0) * unit * 0.25f + unit * 0.3f;
+            } else if (MOOD_APPROVAL.equals(mood)) {
+                bobY = -(float) Math.abs(Math.sin(t * 6.5)) * unit * 1.1f;
+            } else if (MOOD_STOPPED.equals(mood)) {
+                tiltDeg = (float) Math.sin(t * 14.0) * 5.2f;
+            } else if (MOOD_COMPLETED.equals(mood) || MOOD_QUOTA_RESTORED.equals(mood)) {
+                bobY = -(float) Math.abs(Math.sin(t * 5.2)) * unit * 1.25f;
+            } else if (MOOD_QUOTA_LOW.equals(mood)) {
+                bobY = unit * 0.65f + (float) Math.sin(t * 1.6) * unit * 0.12f;
+            }
         }
 
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -124,9 +136,9 @@ public final class PixelCrabRenderer {
         }
 
         // 6 legs (grouped in 4 pairs visible)
-        float legWave = MOOD_WORKING.equals(mood)
+        float legWave = (!mini && MOOD_WORKING.equals(mood))
                 ? (float) Math.sin(t * 10.0) * 0.45f
-                : (MOOD_COMPLETED.equals(mood) ? (float) Math.sin(t * 8.0) * 0.4f : 0f);
+                : ((!mini && MOOD_COMPLETED.equals(mood)) ? (float) Math.sin(t * 8.0) * 0.4f : 0f);
         drawPx(c, p, unit, -4.5f, 2.2f + legWave, 1.2f, 1.8f, body2);
         drawPx(c, p, unit, -2.5f, 2.4f - legWave, 1.2f, 1.8f, body2);
         drawPx(c, p, unit, 1.3f, 2.4f + legWave, 1.2f, 1.8f, body2);
@@ -143,15 +155,25 @@ public final class PixelCrabRenderer {
         float leftClawY = -2.2f;
         float rightClawY = -2.2f;
         if (MOOD_WORKING.equals(mood)) {
-            leftClawY = -1.6f + (float) Math.sin(t * 14.0) * 0.9f;
-            rightClawY = -1.6f + (float) Math.cos(t * 14.0) * 0.9f;
-        } else if (MOOD_APPROVAL.equals(mood) || MOOD_COMPLETED.equals(mood) || MOOD_QUOTA_RESTORED.equals(mood)) {
-            float wave = (float) Math.sin(t * 8.0) * 0.6f;
+            leftClawY = mini ? -2.6f : (-1.6f + (float) Math.sin(t * 14.0) * 0.9f);
+            rightClawY = mini ? -0.8f : (-1.6f + (float) Math.cos(t * 14.0) * 0.9f);
+        } else if (MOOD_APPROVAL.equals(mood)) {
+            float wave = mini ? 0f : (float) Math.sin(t * 8.0) * 0.6f;
             leftClawY = -4.0f + wave;
             rightClawY = -4.0f + wave;
+        } else if (MOOD_COMPLETED.equals(mood) || MOOD_QUOTA_RESTORED.equals(mood)) {
+            float wave = mini ? 0f : (float) Math.sin(t * 8.0) * 0.6f;
+            leftClawY = -4.2f + wave;
+            rightClawY = -4.2f + wave;
+        } else if (MOOD_STOPPED.equals(mood)) {
+            leftClawY = mini ? -0.1f : -0.4f;
+            rightClawY = mini ? 0.5f : 0.1f;
+        } else if (MOOD_IDLE.equals(mood)) {
+            leftClawY = -1.0f;
+            rightClawY = -1.0f;
         } else if (MOOD_QUOTA_LOW.equals(mood)) {
-            leftClawY = -0.3f;
-            rightClawY = -0.3f;
+            leftClawY = -0.2f;
+            rightClawY = -0.2f;
         }
         drawPx(c, p, unit, -6.5f, leftClawY, 2.0f, 2.0f, claw);
         drawPx(c, p, unit, -6.5f, leftClawY - 1.0f, 0.9f, 1.0f, body1);
@@ -162,13 +184,19 @@ public final class PixelCrabRenderer {
         drawPx(c, p, unit, 5.8f, rightClawY - 1.0f, 0.9f, 1.0f, body1);
 
         // Eyes
-        if (MOOD_IDLE.equals(mood) || MOOD_QUOTA_LOW.equals(mood)) {
-            drawPx(c, p, unit, -2.7f, -1.0f, 1.6f, 0.6f, 0xFF0B0E14);
-            drawPx(c, p, unit, 1.1f, -1.0f, 1.6f, 0.6f, 0xFF0B0E14);
+        if (MOOD_IDLE.equals(mood)) {
+            drawPx(c, p, unit, -2.7f, -1.1f, 1.7f, 0.75f, 0xFF0B0E14);
+            drawPx(c, p, unit, 1.0f, -1.1f, 1.7f, 0.75f, 0xFF0B0E14);
+        } else if (MOOD_QUOTA_LOW.equals(mood)) {
+            drawPx(c, p, unit, -2.8f, -1.05f, 1.8f, 0.75f, 0xFF0B0E14);
+            drawPx(c, p, unit, 1.0f, -1.05f, 1.8f, 0.75f, 0xFF0B0E14);
+            drawPx(c, p, unit, -2.5f, -1.65f, 1.2f, 0.4f, 0xFFF59E0B);
+            drawPx(c, p, unit, 1.3f, -1.65f, 1.2f, 0.4f, 0xFFF59E0B);
         } else if (MOOD_STOPPED.equals(mood)) {
             p.setColor(0xFF0B0E14);
             p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(Math.max(1.5f, unit * 0.45f));
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(Math.max(2.0f, unit * 0.58f));
             c.drawLine(-2.7f * unit, -1.9f * unit, -1.1f * unit, -0.3f * unit, p);
             c.drawLine(-1.1f * unit, -1.9f * unit, -2.7f * unit, -0.3f * unit, p);
             c.drawLine(1.1f * unit, -1.9f * unit, 2.7f * unit, -0.3f * unit, p);
@@ -177,41 +205,104 @@ public final class PixelCrabRenderer {
         } else if (MOOD_COMPLETED.equals(mood) || MOOD_QUOTA_RESTORED.equals(mood)) {
             p.setColor(0xFF0B0E14);
             p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(Math.max(1.5f, unit * 0.45f));
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStrokeWidth(Math.max(2.0f, unit * 0.58f));
             Path eyeL = new Path();
-            eyeL.moveTo(-2.8f * unit, -0.6f * unit);
-            eyeL.lineTo(-1.9f * unit, -1.8f * unit);
-            eyeL.lineTo(-1.0f * unit, -0.6f * unit);
+            eyeL.moveTo(-2.8f * unit, -0.55f * unit);
+            eyeL.lineTo(-1.9f * unit, -1.85f * unit);
+            eyeL.lineTo(-1.0f * unit, -0.55f * unit);
             c.drawPath(eyeL, p);
             Path eyeR = new Path();
-            eyeR.moveTo(1.0f * unit, -0.6f * unit);
-            eyeR.lineTo(1.9f * unit, -1.8f * unit);
-            eyeR.lineTo(2.8f * unit, -0.6f * unit);
+            eyeR.moveTo(1.0f * unit, -0.55f * unit);
+            eyeR.lineTo(1.9f * unit, -1.85f * unit);
+            eyeR.lineTo(2.8f * unit, -0.55f * unit);
             c.drawPath(eyeR, p);
             p.setStyle(Paint.Style.FILL);
         } else {
-            float blink = Math.sin(t * 1.7) > 0.96 ? 0.3f : 1.0f;
-            drawPx(c, p, unit, -2.6f, -2.0f, 1.5f, 1.7f * blink, 0xFF0B0E14);
-            drawPx(c, p, unit, 1.1f, -2.0f, 1.5f, 1.7f * blink, 0xFF0B0E14);
+            float blink = (!mini && Math.sin(t * 1.7) > 0.96) ? 0.3f : 1.0f;
+            drawPx(c, p, unit, -2.6f, -2.05f, 1.6f, 1.75f * blink, 0xFF0B0E14);
+            drawPx(c, p, unit, 1.0f, -2.05f, 1.6f, 1.75f * blink, 0xFF0B0E14);
             if (blink > 0.5f && unit >= 2.2f) {
-                drawPx(c, p, unit, -2.4f, -1.9f, 0.6f, 0.6f, Color.WHITE);
-                drawPx(c, p, unit, 1.3f, -1.9f, 0.6f, 0.6f, Color.WHITE);
+                float hl = MOOD_APPROVAL.equals(mood) ? 0.85f : 0.65f;
+                drawPx(c, p, unit, -2.4f, -1.9f, hl, hl, Color.WHITE);
+                drawPx(c, p, unit, 1.2f, -1.9f, hl, hl, Color.WHITE);
             }
         }
 
-        // Props in large view
-        if (!mini) {
-            if (MOOD_APPROVAL.equals(mood)) {
-                drawPx(c, p, unit, 5.2f, rightClawY - 4.2f, 2.6f, 3.0f, 0xFFFBBF24);
-                drawPx(c, p, unit, 6.1f, rightClawY - 3.7f, 0.8f, 1.4f, 0xFF111827);
-                drawPx(c, p, unit, 6.1f, rightClawY - 2.0f, 0.8f, 0.5f, 0xFF111827);
-            } else if (MOOD_WORKING.equals(mood)) {
-                drawPx(c, p, unit, -3.6f, 3.2f, 7.2f, 1.0f, 0xFF1E293B);
-                drawPx(c, p, unit, -3.0f, 3.4f, 1.2f, 0.4f, accent);
-                drawPx(c, p, unit, -1.2f, 3.4f, 1.2f, 0.4f, accent2);
-                drawPx(c, p, unit, 0.6f, 3.4f, 1.2f, 0.4f, accent);
-                drawPx(c, p, unit, 2.4f, 3.4f, 0.8f, 0.4f, 0xFFF8FAFC);
-            } else if (MOOD_QUOTA_LOW.equals(mood)) {
+        // High-contrast status props (rendered in both mini badge/tile and large rear-screen view)
+        if (MOOD_WORKING.equals(mood)) {
+            // 迷你机械键盘 + 发光键帽 + 顶部青绿/天蓝火花点
+            drawPx(c, p, unit, -3.8f, 3.2f, 7.6f, 1.55f, 0xFF0F172A);
+            drawPx(c, p, unit, -3.2f, 3.55f, 1.35f, 0.7f, accent);
+            drawPx(c, p, unit, -1.3f, 3.55f, 1.35f, 0.7f, accent2);
+            drawPx(c, p, unit, 0.6f, 3.55f, 1.35f, 0.7f, accent);
+            drawPx(c, p, unit, 2.5f, 3.55f, 0.9f, 0.7f, 0xFFF8FAFC);
+
+            drawPx(c, p, unit, 3.2f, -6.2f, 1.15f, 1.15f, accent);
+            drawPx(c, p, unit, 4.9f, -5.0f, 0.95f, 0.95f, accent2);
+        } else if (MOOD_IDLE.equals(mood)) {
+            // 右上角高对比天蓝色像素 Z + 淡蓝小点
+            drawPx(c, p, unit, 2.0f, -5.2f, 0.85f, 0.85f, 0xFF93C5FD);
+            drawPx(c, p, unit, 3.4f, -6.6f, 2.8f, 0.75f, 0xFF38BDF8);
+            drawPx(c, p, unit, 5.1f, -5.9f, 0.9f, 0.65f, 0xFF38BDF8);
+            drawPx(c, p, unit, 4.25f, -5.3f, 0.9f, 0.65f, 0xFF38BDF8);
+            drawPx(c, p, unit, 3.4f, -4.7f, 0.9f, 0.65f, 0xFF38BDF8);
+            drawPx(c, p, unit, 3.4f, -4.2f, 2.8f, 0.75f, 0xFF38BDF8);
+        } else if (MOOD_APPROVAL.equals(mood)) {
+            // 右上角亮琥珀金警示牌 + 深黑粗叹号 !
+            drawPx(c, p, unit, 3.2f, -7.0f, 3.6f, 3.8f, 0xFFD97706);
+            drawPx(c, p, unit, 3.5f, -6.7f, 3.0f, 3.2f, 0xFFFBBF24);
+            drawPx(c, p, unit, 4.6f, -6.2f, 0.85f, 1.55f, 0xFF111827);
+            drawPx(c, p, unit, 4.6f, -4.3f, 0.85f, 0.65f, 0xFF111827);
+        } else if (MOOD_STOPPED.equals(mood)) {
+            // 右上角珊瑚红圆角警示块 + 纯白粗 ×
+            p.setColor(0xFFEF4444);
+            c.drawRoundRect(new RectF(3.2f * unit, -6.8f * unit, 6.8f * unit, -3.2f * unit),
+                    0.8f * unit, 0.8f * unit, p);
+            p.setColor(Color.WHITE);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(Math.max(1.8f, unit * 0.55f));
+            c.drawLine(4.1f * unit, -5.9f * unit, 5.9f * unit, -4.1f * unit, p);
+            c.drawLine(5.9f * unit, -5.9f * unit, 4.1f * unit, -4.1f * unit, p);
+            p.setStyle(Paint.Style.FILL);
+        } else if (MOOD_COMPLETED.equals(mood)) {
+            // 右上角翡翠绿徽章 + 纯白粗对勾 ✓ + 左上小金星
+            drawPx(c, p, unit, -5.8f, -6.2f, 1.0f, 1.0f, 0xFFFDE047);
+            p.setColor(0xFF10B981);
+            c.drawRoundRect(new RectF(3.2f * unit, -6.8f * unit, 6.8f * unit, -3.2f * unit),
+                    0.8f * unit, 0.8f * unit, p);
+            p.setColor(Color.WHITE);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStrokeWidth(Math.max(1.9f, unit * 0.58f));
+            Path chk = new Path();
+            chk.moveTo(4.0f * unit, -5.0f * unit);
+            chk.lineTo(4.75f * unit, -4.15f * unit);
+            chk.lineTo(6.1f * unit, -5.85f * unit);
+            c.drawPath(chk, p);
+            p.setStyle(Paint.Style.FILL);
+        } else if (MOOD_QUOTA_LOW.equals(mood)) {
+            // 右上角大号亮金黄像素闪电 ⚡
+            Path bolt = new Path();
+            bolt.moveTo(5.3f * unit, -7.2f * unit);
+            bolt.lineTo(3.2f * unit, -4.7f * unit);
+            bolt.lineTo(4.7f * unit, -4.7f * unit);
+            bolt.lineTo(4.1f * unit, -2.6f * unit);
+            bolt.lineTo(6.6f * unit, -5.2f * unit);
+            bolt.lineTo(5.0f * unit, -5.2f * unit);
+            bolt.close();
+            p.setColor(0xFFFACC15);
+            c.drawPath(bolt, p);
+            p.setColor(0xFFD97706);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeJoin(Paint.Join.MITER);
+            p.setStrokeWidth(Math.max(1.2f, unit * 0.3f));
+            c.drawPath(bolt, p);
+            p.setStyle(Paint.Style.FILL);
+            if (!mini) {
                 p.setColor(0xFFF59E0B);
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(Math.max(2f, unit * 0.45f));
@@ -221,6 +312,13 @@ public final class PixelCrabRenderer {
                 c.drawPath(cord, p);
                 p.setStyle(Paint.Style.FILL);
             }
+        } else if (MOOD_QUOTA_RESTORED.equals(mood)) {
+            // 右上角青碧 + 金色像素四角闪光星 ✦ + 左上小金星
+            drawPx(c, p, unit, -5.8f, -6.2f, 1.0f, 1.0f, 0xFFFDE047);
+            drawPx(c, p, unit, 4.55f, -7.2f, 0.9f, 3.8f, 0xFF2DD4BF);
+            drawPx(c, p, unit, 3.0f, -5.75f, 3.9f, 0.9f, 0xFF2DD4BF);
+            drawPx(c, p, unit, 4.1f, -6.2f, 1.7f, 1.7f, 0xFFFDE047);
+            drawPx(c, p, unit, 4.6f, -5.7f, 0.75f, 0.75f, Color.WHITE);
         }
 
         c.restore();
@@ -244,8 +342,8 @@ public final class PixelCrabRenderer {
         Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
 
-        // 无外框无圆环，透明背景居中放大绘制像素小螃蟹
-        drawCrab(c, size / 2f, size / 2f + 2f, size / 13.6f, mood, skin, 0.35f, true);
+        // 无外框无圆环，透明背景居中放大绘制像素小螃蟹与状态道具
+        drawCrab(c, size / 2f, size * 0.55f, size / 14.8f, mood, skin, 0.35f, true);
 
         Icon icon = Icon.createWithBitmap(bmp);
         if (ICON_CACHE.size() > 36) ICON_CACHE.clear();
@@ -260,7 +358,7 @@ public final class PixelCrabRenderer {
         Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
 
-        drawCrab(c, size / 2f, size / 2f + size * 0.03f, size / 13.6f, mood, skin, 0.35f, true);
+        drawCrab(c, size / 2f, size * 0.55f, size / 14.8f, mood, skin, 0.35f, true);
         return bmp;
     }
 

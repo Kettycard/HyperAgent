@@ -59,7 +59,14 @@ class MainActivity : ComponentActivity() {
                 val mode = if (intent == null) "" else intent.getStringExtra("mode").toString()
                 when {
                     "live".equals(mode, ignoreCase = true) -> {
-                        RearEyeBridge.push(ctx, StateStore.current(), popup, true, null)
+                        val cur = StateStore.current()
+                        RearEyeBridge.push(ctx, cur, popup, true, null)
+                        StatusService.updateNotificationStatic(ctx, cur, true)
+                    }
+                    "working".equals(mode, ignoreCase = true) -> {
+                        val dev = StatusService.sampleDevState()
+                        RearEyeBridge.push(ctx, dev, popup, true, null)
+                        StatusService.updateNotificationStatic(ctx, dev, true)
                     }
                     "idle".equals(mode, ignoreCase = true) -> {
                         val pc = AgentState.PcMetrics(
@@ -69,7 +76,7 @@ class MainActivity : ComponentActivity() {
                         val resetSec = System.currentTimeMillis() / 1000L + 7200L
                         val q = AgentState.QuotaInfo(
                             true, 45, 55, resetSec, 10, "plus", false,
-                            true, false, 0L, "正常可用",
+                            false, false, 0L, "",
                         )
                         val idle = AgentState(
                             true, "", 0, AgentState.IDLE, null, "",
@@ -77,6 +84,7 @@ class MainActivity : ComponentActivity() {
                             AgentState.AlertInfo.EMPTY, q,
                         )
                         RearEyeBridge.push(ctx, idle, popup, true, null)
+                        StatusService.updateNotificationStatic(ctx, idle, true)
                     }
                     "approval".equals(mode, ignoreCase = true) -> {
                         val ap = StatusService.sampleApprovalState()
@@ -88,8 +96,28 @@ class MainActivity : ComponentActivity() {
                         RearEyeBridge.push(ctx, lim, true, true, null)
                         HyperFocusNotification.notifyAlert(ctx, lim)
                     }
+                    "completed".equals(mode, ignoreCase = true) -> {
+                        HyperFocusNotification.notifyLockEvent(
+                            ctx, "completed", "Antigravity · Codex", "开发任务已完成",
+                            "Antigravity 已完成本轮开发任务", "✓ 完成", 0xFF10B981.toInt(),
+                        )
+                    }
+                    "restored".equals(mode, ignoreCase = true) -> {
+                        HyperFocusNotification.notifyLockEvent(
+                            ctx, "quota_restored", "Codex", "Codex 额度已恢复",
+                            "5h 窗口已满血复活，可以继续开发", "已恢复", 0xFF2DD4BF.toInt(),
+                        )
+                    }
+                    "aborted".equals(mode, ignoreCase = true) -> {
+                        HyperFocusNotification.notifyLockEvent(
+                            ctx, "aborted", "Codex", "项目运行突然停止",
+                            "Codex 连接意外中断，请前往电脑确认状态", "需排查", 0xFFF87171.toInt(),
+                        )
+                    }
                     "offline".equals(mode, ignoreCase = true) -> {
-                        RearEyeBridge.push(ctx, AgentState.offline("连接超时"), popup, true, null)
+                        val off = AgentState.offline("连接超时")
+                        RearEyeBridge.push(ctx, off, popup, true, null)
+                        StatusService.updateNotificationStatic(ctx, off, true)
                     }
                     else -> {
                         StatusService.sendTestRearEyeCard(ctx, popup, null)

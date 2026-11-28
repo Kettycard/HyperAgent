@@ -178,6 +178,10 @@ public final class HyperFocusNotification {
                 int prog = eventProgress(eventType);
                 if ("rate_limit".equals(eventType) && prog <= 0) prog = 12;
 
+                String picStatusKey = picKey(PIC_STATUS, mood, skin);
+                String picTileKey = picKey(PIC_TILE, mood, skin);
+                String picTileDarkKey = picKey(PIC_TILE_DARK, mood, skin);
+
                 Icon tileLight = Icon.createWithBitmap(
                         PixelCrabRenderer.createRoundedTileBitmap(mood, skin, colorInt, false, 112));
                 Icon tileDark = Icon.createWithBitmap(
@@ -185,9 +189,9 @@ public final class HyperFocusNotification {
 
                 Bundle extras = new Bundle();
                 Bundle pics = new Bundle();
-                pics.putParcelable(PIC_STATUS, crabIcon);
-                pics.putParcelable(PIC_TILE, tileLight);
-                pics.putParcelable(PIC_TILE_DARK, tileDark);
+                pics.putParcelable(picStatusKey, crabIcon);
+                pics.putParcelable(picTileKey, tileLight);
+                pics.putParcelable(picTileDarkKey, tileDark);
                 extras.putBundle("miui.focus.pics", pics);
 
                 String focusJson = buildAdvancedParamV2Json(
@@ -195,7 +199,8 @@ public final class HyperFocusNotification {
                         title, clip(message, 28), sub + " · " + extraTitle,
                         accentHex, accentEndHex, prog,
                         islandTitle, shortText, 1,
-                        false, 0, accentHex, false);
+                        false, 0, accentHex, false,
+                        picStatusKey, picTileKey, picTileDarkKey);
                 extras.putString("miui.focus.param", focusJson);
                 b.addExtras(extras);
             }
@@ -468,6 +473,7 @@ public final class HyperFocusNotification {
                 .setColor(Color.parseColor(accentHex))
                 .setContentTitle(titleText)
                 .setContentText(contentText)
+                .setShowWhen(false)
                 .setOngoing(true)
                 .setOnlyAlertOnce(!floatOnce)
                 .setVisibility(lockSilent ? Notification.VISIBILITY_SECRET : Notification.VISIBILITY_PUBLIC)
@@ -549,15 +555,19 @@ public final class HyperFocusNotification {
                 String progStartHex = showPc ? loadHex : accentHex;
                 String progEndHex = showPc ? loadHex : accentEndHex;
 
+                String picStatusKey = picKey(PIC_STATUS, mood, skin);
+                String picTileKey = picKey(PIC_TILE, mood, skin);
+                String picTileDarkKey = picKey(PIC_TILE_DARK, mood, skin);
+
                 Icon tileLight = Icon.createWithBitmap(
                         PixelCrabRenderer.createRoundedTileBitmap(mood, skin, accentInt, false, 112));
                 Icon tileDark = Icon.createWithBitmap(
                         PixelCrabRenderer.createRoundedTileBitmap(mood, skin, accentInt, true, 112));
 
                 Bundle pics = new Bundle();
-                pics.putParcelable(PIC_STATUS, statusIcon);
-                pics.putParcelable(PIC_TILE, tileLight);
-                pics.putParcelable(PIC_TILE_DARK, tileDark);
+                pics.putParcelable(picStatusKey, statusIcon);
+                pics.putParcelable(picTileKey, tileLight);
+                pics.putParcelable(picTileDarkKey, tileDark);
                 extras.putBundle("miui.focus.pics", pics);
 
                 Bundle actionsBundle = new Bundle();
@@ -572,7 +582,8 @@ public final class HyperFocusNotification {
                         hyperTitle, hyperBody, hyperFoot,
                         progStartHex, progEndHex, cardProg,
                         leftTitle, shortRightTitle, 2,
-                        showRing, metricPct, ringHex, true);
+                        showRing, metricPct, ringHex, true,
+                        picStatusKey, picTileKey, picTileDarkKey);
                 extras.putString("miui.focus.param", focusJson);
             }
         }
@@ -784,6 +795,12 @@ public final class HyperFocusNotification {
         return "question".equals(a.type) ? "等待回答" : "需要审批";
     }
 
+    private static String picKey(String base, String mood, String skin) {
+        String m = (mood == null || mood.isEmpty()) ? "idle" : mood;
+        String sk = (skin == null || skin.isEmpty()) ? "coral" : skin;
+        return base + "_" + m + "_" + sk;
+    }
+
     private static String buildAdvancedParamV2Json(
             Context ctx,
             String business,
@@ -801,13 +818,16 @@ public final class HyperFocusNotification {
             boolean showRing,
             int ringPct,
             String ringHex,
-            boolean includeRefreshHintAction) {
+            boolean includeRefreshHintAction,
+            String picStatusKey,
+            String picTileKey,
+            String picTileDarkKey) {
         try {
             JSONObject iconTextInfo = new JSONObject()
                     .put("animIconInfo", new JSONObject()
                             .put("type", 0)
-                            .put("src", PIC_TILE)
-                            .put("srcDark", PIC_TILE_DARK)
+                            .put("src", picTileKey)
+                            .put("srcDark", picTileDarkKey)
                             .put("loop", false)
                             .put("autoplay", false))
                     .put("title", title)
@@ -838,13 +858,13 @@ public final class HyperFocusNotification {
                         .put("actionTitleColorDark", "#F3F3F6"));
             }
 
-            JSONObject smallPic = new JSONObject().put("type", 1).put("pic", PIC_STATUS);
+            JSONObject smallPic = new JSONObject().put("type", 1).put("pic", picStatusKey);
             JSONObject smallIsland = new JSONObject().put("picInfo", smallPic);
 
             JSONObject bigIsland = new JSONObject()
                     .put("imageTextInfoLeft", new JSONObject()
                             .put("type", 1)
-                            .put("picInfo", new JSONObject().put("type", 1).put("pic", PIC_STATUS))
+                            .put("picInfo", new JSONObject().put("type", 1).put("pic", picStatusKey))
                             .put("textInfo", new JSONObject()
                                     .put("title", leftTitle)
                                     .put("showHighlightColor", true)))
@@ -868,7 +888,7 @@ public final class HyperFocusNotification {
                     .put("business", business)
                     .put("updatable", updatable)
                     .put("ticker", clip(title, 28))
-                    .put("tickerPic", PIC_STATUS)
+                    .put("tickerPic", picStatusKey)
                     .put("enableFloat", floatOnce)
                     .put("isShowNotification", true)
                     .put("islandFirstFloat", floatOnce)
@@ -877,7 +897,7 @@ public final class HyperFocusNotification {
                     .put("smallWindowInfo", new JSONObject()
                             .put("targetPage", ctx.getPackageName() + ".MainActivity"))
                     .put("aodTitle", clip(title, 28))
-                    .put("aodPic", PIC_STATUS)
+                    .put("aodPic", picStatusKey)
                     .put("iconTextInfo", iconTextInfo)
                     .put("progressInfo", progressInfo)
                     .put("hintInfo", hintInfo)
@@ -962,12 +982,9 @@ public final class HyperFocusNotification {
             return useGpu ? clip(s.pc.gpuLine(), 34) : clip(s.pc.cpuLine(), 34);
         }
         if (s.quota.hasCodex && s.quota.codexLimited && !AgentState.DEV.equals(s.status)) {
-            if (s.quota.hasAg) {
-                return s.quota.agLimited
-                        ? "AG 同处受限冷却中"
-                        : ("AG " + (s.quota.agStatusText.isEmpty() ? "正常" : s.quota.agStatusText));
-            }
-            return "5h 窗口冷却中";
+            return s.quota.codexWeeklyUsedPct > 0
+                    ? ("Codex 5h 冷却中 · 周用 " + s.quota.codexWeeklyUsedPct + "%")
+                    : "Codex 5h 窗口冷却中";
         }
         return clip(buildQuotaSummaryLine(s), 34);
     }
@@ -1031,15 +1048,6 @@ public final class HyperFocusNotification {
                 sb.append("Codex 剩 ").append(q.codexRemainingPct).append("%");
             }
         }
-        if (q.hasAg) {
-            if (sb.length() > 0) sb.append(" · ");
-            if (q.agLimited) {
-                String rst = AgentState.QuotaInfo.formatResetClock(q.agResetsAtSec);
-                sb.append("AG 受限").append(rst.isEmpty() ? "" : ("(" + rst + ")"));
-            } else {
-                sb.append("AG ").append(q.agStatusText.isEmpty() ? "正常" : q.agStatusText);
-            }
-        }
         return sb.length() > 0 ? sb.toString() : s.detailLine();
     }
 
@@ -1074,7 +1082,7 @@ public final class HyperFocusNotification {
         if (s.quota.hasCodex) {
             return s.quota.codexLimited ? "恢复" : "Codex";
         }
-        return s.quota.hasAg ? "AG" : "";
+        return "";
     }
 
     private static String buildPrimaryMetricLine(AgentState s, boolean useGpu) {
@@ -1164,7 +1172,7 @@ public final class HyperFocusNotification {
             return "#FBBF24";
         }
         if (AgentState.DEV.equals(s.status)) return "#34D399";
-        if (s.quota.codexLimited || s.quota.agLimited) return "#FB7185";
+        if (s.quota.codexLimited) return "#FB7185";
         return "#60A5FA";
     }
 
@@ -1176,7 +1184,7 @@ public final class HyperFocusNotification {
             return "#F97316";
         }
         if (AgentState.DEV.equals(s.status)) return "#38BDF8";
-        if (s.quota.codexLimited || s.quota.agLimited) return "#F59E0B";
+        if (s.quota.codexLimited) return "#F59E0B";
         return "#818CF8";
     }
 

@@ -432,25 +432,6 @@ private fun MaterialDashboardPage(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-                    val agReset = AgentState.QuotaInfo.formatResetClock(q.agResetsAtSec)
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "Antigravity" + if (q.agLimited && agReset.isNotEmpty()) " · $agReset 恢复" else "",
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = when {
-                                !s.ok -> "离线"
-                                q.agLimited -> "已受限"
-                                else -> q.agStatusText.ifEmpty { "正常可用" }
-                            },
-                            fontWeight = FontWeight.Bold,
-                            color = if (!s.ok || q.agLimited) badColor else goodColor,
-                        )
-                    }
                 }
             }
         }
