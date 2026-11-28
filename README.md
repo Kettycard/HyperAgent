@@ -13,9 +13,17 @@
 
 ## 真机实拍效果
 
-| 桌面顶部超级岛 | 下拉通知中心焦点卡片 | 设置页 & 3 套内置桌面图标 |
+### 主屏超级岛 · 多状态通知 · 个性化设置
+
+| 桌面顶部超级岛（桌面已模糊处理） | 多状态通知中心焦点卡片 | 设置页 & 3 套内置桌面图标 |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/island-pill.png" width="240" alt="HyperOS 超级岛胶囊"> | <img src="docs/screenshots/notification-shade.png" width="240" alt="下拉通知中心焦点卡片"> | <img src="docs/screenshots/settings-icons.png" width="240" alt="设置页与内置应用图标切换"> |
+| <img src="docs/screenshots/island-pill.png" width="240" alt="HyperOS 超级岛胶囊"> | <img src="docs/screenshots/notification-shade.png" width="240" alt="多状态通知中心焦点卡片"> | <img src="docs/screenshots/settings-icons.png" width="240" alt="设置页与内置应用图标切换"> |
+
+### 小米背屏效果（976×596）
+
+| 像素小螃蟹状态卡 | Agent 流光进度卡 | PC 硬件监控卡 |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/rear-pet.png" width="260" alt="背屏像素小螃蟹状态卡"> | <img src="docs/screenshots/rear-agent.png" width="260" alt="背屏 Agent 流光进度卡"> | <img src="docs/screenshots/rear-pc.png" width="260" alt="背屏 PC 硬件监控卡"> |
 
 ---
 
@@ -29,7 +37,7 @@
 - **REAREye 小米背屏动态三卡常驻（支持 MAML 2.0）**
   - 接入 **[REAREye](https://github.com/killerprojecte/REAREye)**（`hk.uwu.reareye`）推送三张独立可滑动背屏卡片：
     1. **Agent 动态卡片**：默认「像素小螃蟹（多彩动态）」，内置「珊瑚蟹 / 翡翠蟹 / 极光蟹」3 套皮肤，同时保留「行动胶囊 / 极简细线 / 双子玻璃 / 流光进度」共 5 套风格切换；
-    2. **AI 能量舱额度页**：独立展示 Codex 5h/周额度与重置时间、Antigravity 状态与调用次数；
+    2. **AI 能量舱额度页**：独立展示 Codex 5h 窗口剩余百分比、重置时间与 7 天周用量；
     3. **PC 硬件页**：实时展示主机名、CPU、内存、GPU 占用、显存与温度。
   - 无 Root / 未装 REAREye 时，仍可启用原版 **Shizuku 免 Root 背屏面板**（`am display move-stack` 到 `display 1`）。
 
@@ -47,7 +55,7 @@
 
 ### 1. 下载成品（推荐）
 前往 **[Releases](https://github.com/Kettycard/HyperAgent/releases/latest)** 下载：
-- 手机端：`HyperAgent-v6.7.apk`
+- 手机端：`HyperAgent-v6.8.apk`
 - PC 端（Windows）：`RearStatusDaemon.exe`
 
 ### 2. PC 端启动状态服务
@@ -60,7 +68,7 @@ python tools/statusd.py --bind 0.0.0.0
 默认 HTTP 端口为 `8770`，手机端在 App 设置页填入 `http://<电脑局域网IP>:8770/status.json` 即可。
 
 ### 3. 手机端配置
-1. 安装 `HyperAgent-v6.7.apk`，开启通知权限与悬浮通知/焦点通知权限；
+1. 安装 `HyperAgent-v6.8.apk`，开启通知权限与悬浮通知/焦点通知权限；
 2. 建议在系统应用设置中开启 **自启动**、省电策略设为 **无限制** 并在近期任务加锁；
 3. 若使用 **REAREye 背屏卡片**：在 LSPosed 中激活 [REAREye](https://github.com/killerprojecte/REAREye) 并授予 HyperAgent 访问权限；
 4. 若使用 **免 Root 背屏面板**：安装并启动 [Shizuku](https://shizuku.rikka.app/) 并在 App 中授权。
@@ -77,8 +85,7 @@ python tools/statusd.py --bind 0.0.0.0
   "detail": "demo-project",
   "updated": "2026-11-28T21:10:18+08:00",
   "quota": {
-    "codex": { "available": true, "used_percent": 32, "remaining_percent": 68, "resets_at": 1795880940, "weekly_used_percent": 16, "plan": "plus", "limited": false },
-    "antigravity": { "available": true, "limited": false, "status_text": "正常可用" }
+    "codex": { "available": true, "used_percent": 32, "remaining_percent": 68, "resets_at": 1795880940, "weekly_used_percent": 16, "plan": "plus", "limited": false }
   },
   "alert": null,
   "pc": {
@@ -95,7 +102,7 @@ python tools/statusd.py --bind 0.0.0.0
 需要 JDK 17、Android SDK 36 与 Python 3.10+（构建说明见 [docs/build.md](docs/build.md)）：
 
 ```bash
-# 构建签名 APK（默认 VERSION_CODE=65 / VERSION_NAME=6.7）
+# 构建签名 APK（默认 VERSION_CODE=66 / VERSION_NAME=6.8）
 bash build.sh
 
 # PC 端 daemon 端到端测试
